@@ -1,0 +1,43 @@
+[M::main::13.609*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::16.395*0.99] mid_occ = 136
+[M::mm_idx_stat] kmer size: 19; skip: 19; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::18.756*0.99] distinct minimizers: 214664461 (92.23% are singletons); average occurrences: 1.372; average spacing: 10.529; total length: 3099922541
+[M::worker_pipeline::56.475*1.00] mapped 10298 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 1 -c -x map-hifi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-hifi.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/hifi.fq
+[M::main] Real time: 57.236 sec; CPU: 56.934 sec; Peak RSS: 11.178 GB
+[MM_PROF] tag=map-hifi,t1hw_r3 hw=1
+[MM_PROF] sketch                   2.1688 s   5.82%  IPC=2.65  L1D-MPKI=1.8  DRAMfill-PKI=0.00
+[MM_PROF] seed_lookup              1.6670 s   4.47%  IPC=0.34  L1D-MPKI=43.7  DRAMfill-PKI=25.61
+[MM_PROF] seed_anchor_sort         2.2983 s   6.17%  IPC=1.45  L1D-MPKI=10.2  DRAMfill-PKI=1.37
+[MM_PROF] chain                    5.6872 s  15.26%  IPC=2.87  L1D-MPKI=3.4  DRAMfill-PKI=0.00
+[MM_PROF] align                   25.0826 s  67.30%  IPC=5.06  L1D-MPKI=5.3  DRAMfill-PKI=0.07
+[MM_PROF] frag_total              37.2713 s 100.00%  IPC=4.14  L1D-MPKI=5.3  DRAMfill-PKI=0.18
+[MM_PROF] other                    0.3673 s   0.99%  IPC=3.33  L1D-MPKI=9.9  DRAMfill-PKI=0.02
+[MM_PROF] frags                     10298
+[MM_PROF] lookup_calls              10298
+[MM_PROF] minimizers_queried     14620759
+[MM_PROF] anchors                41513218
+	Command being timed: "/fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 1 -c -x map-hifi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-hifi.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/hifi.fq"
+	User time (seconds): 49.84
+	System time (seconds): 7.15
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:57.30
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 11721352
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 2397520
+	Voluntary context switches: 24
+	Involuntary context switches: 436
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 32
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

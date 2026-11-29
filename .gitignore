@@ -1,0 +1,14 @@
+data/
+results/raw/
+*.mmi
+*.fa
+*.fa.gz
+*.fq
+*.fq.gz
+*.fastq*
+*.paf
+.DS_Store
+__pycache__/
+.venv/
+third_party/
+orkspace root on the cluster#

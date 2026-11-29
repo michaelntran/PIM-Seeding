@@ -1,0 +1,20 @@
+[M::main::13.514*1.00] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::16.293*1.00] mid_occ = 136
+[M::mm_idx_stat] kmer size: 19; skip: 19; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::18.659*1.00] distinct minimizers: 214664461 (92.23% are singletons); average occurrences: 1.372; average spacing: 10.529; total length: 3099922541
+[M::worker_pipeline::82.362*1.00] mapped 10298 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 1 -c -x map-hifi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-hifi.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/hifi.fq
+[M::main] Real time: 83.373 sec; CPU: 82.956 sec; Peak RSS: 11.178 GB
+[MM_PROF] tag=map-hifi,t1hw_r3 hw=1
+[MM_PROF] sketch                   2.1655 s   3.42%  IPC=2.65  L1D-MPKI=1.8  DRAMfill-PKI=0.00
+[MM_PROF] seed_lookup             17.6481 s  27.90%  IPC=0.26  L1D-MPKI=38.3  DRAMfill-PKI=27.22
+[MM_PROF] seed_anchor_sort        12.2097 s  19.30%  IPC=1.32  L1D-MPKI=10.7  DRAMfill-PKI=1.33
+[MM_PROF] chain                    5.6852 s   8.99%  IPC=2.87  L1D-MPKI=3.4  DRAMfill-PKI=0.00
+[MM_PROF] align                   25.1720 s  39.80%  IPC=5.06  L1D-MPKI=5.3  DRAMfill-PKI=0.07
+[MM_PROF] frag_total              63.2527 s 100.00%  IPC=4.06  L1D-MPKI=5.2  DRAMfill-PKI=0.19
+[MM_PROF] other                    0.3722 s   0.59%  IPC=3.30  L1D-MPKI=9.7  DRAMfill-PKI=0.03
+[MM_PROF] frags                     10298
+[MM_PROF] lookup_calls              10298
+[MM_PROF] minimizers_queried     14620759
+[MM_PROF] anchors                41513218

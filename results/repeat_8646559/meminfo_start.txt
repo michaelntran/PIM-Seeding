@@ -1,0 +1,2 @@
+AnonHugePages:    129024 kB
+HugePages_Total:       0

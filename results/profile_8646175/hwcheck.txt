@@ -1,0 +1,13 @@
+pointer-chase loads=20000000  seq loads=134217728 (bytes=1073741824)  [x=37249741 sum=9007199187632128]
+[MM_PROF] tag=hwcheck hw=1
+[MM_PROF] sketch                   0.0000 s   0.00%
+[MM_PROF] seed_lookup              1.8424 s 3854539.42%  IPC=0.01  L1D-MPKI=333.3  DRAMfill-PKI=323.65
+[MM_PROF] seed_anchor_sort         0.0000 s   0.00%
+[MM_PROF] chain                    0.0761 s 159235.55%  IPC=1.91  L1D-MPKI=31.3  DRAMfill-PKI=0.31
+[MM_PROF] align                    0.0000 s   0.00%
+[MM_PROF] frag_total               0.0000 s 100.00%  IPC=0.65  L1D-MPKI=64.5  DRAMfill-PKI=0.00
+[MM_PROF] other                    0.0000 s   0.00%
+[MM_PROF] frags                         0
+[MM_PROF] lookup_calls                  0
+[MM_PROF] minimizers_queried            0
+[MM_PROF] anchors                       0

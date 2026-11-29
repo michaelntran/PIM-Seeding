@@ -1,0 +1,44 @@
+[M::main::15.548*1.00] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::15.548*1.00] mid_occ = 1000
+[M::mm_idx_stat] kmer size: 21; skip: 11; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::17.652*1.00] distinct minimizers: 381310411 (95.44% are singletons); average occurrences: 1.287; average spacing: 6.319; total length: 3099922541
+[M::worker_pipeline::40.649*1.00] mapped 333334 sequences
+[M::worker_pipeline::46.892*1.00] mapped 66664 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 1 -c -x sr /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.sr.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/sr_1.fq /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/sr_2.fq
+[M::main] Real time: 47.665 sec; CPU: 47.430 sec; Peak RSS: 10.821 GB
+[MM_PROF] tag=sr,t1hw_r2 hw=1
+[MM_PROF] sketch                   0.7861 s   2.79%  IPC=2.45  L1D-MPKI=2.5  DRAMfill-PKI=0.01
+[MM_PROF] seed_lookup              1.1366 s   4.04%  IPC=0.37  L1D-MPKI=45.9  DRAMfill-PKI=25.05
+[MM_PROF] seed_anchor_sort         5.3277 s  18.93%  IPC=1.86  L1D-MPKI=3.3  DRAMfill-PKI=0.47
+[MM_PROF] chain                   12.1989 s  43.35%  IPC=3.38  L1D-MPKI=8.3  DRAMfill-PKI=0.00
+[MM_PROF] align                    4.1074 s  14.60%  IPC=3.53  L1D-MPKI=2.6  DRAMfill-PKI=0.03
+[MM_PROF] frag_total              28.1371 s 100.00%  IPC=2.88  L1D-MPKI=7.2  DRAMfill-PKI=0.22
+[MM_PROF] other                    4.5806 s  16.28%  IPC=2.63  L1D-MPKI=17.3  DRAMfill-PKI=0.01
+[MM_PROF] frags                    199999
+[MM_PROF] lookup_calls             201448
+[MM_PROF] minimizers_queried      8416705
+[MM_PROF] anchors               230116537
+	Command being timed: "/fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 1 -c -x sr /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.sr.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/sr_1.fq /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/sr_2.fq"
+	User time (seconds): 37.41
+	System time (seconds): 10.09
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:47.75
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 11346200
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 2452271
+	Voluntary context switches: 33
+	Involuntary context switches: 400
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 32
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
