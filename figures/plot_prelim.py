@@ -197,8 +197,8 @@ def fig4(df, outdir, ntag, smx, gshare=None):
     if gshare:
         frac["anchor_gather"] = [frac.loc[p, "seed_anchor_sort"] * gshare[p] for p in frac.index]
         print("anchor gather share of anchor stage:", {p: round(v, 3) for p, v in gshare.items()})
-    else:
-        sets = [x for x in PIM_SETS if "anchor_gather" not in x[0]]
+    else:  # two curves only: draw lookup-only dashed for readability
+        sets = [(st, "--" if ls == ":" else ls, lab) for st, ls, lab in PIM_SETS if "anchor_gather" not in st]
     s = np.logspace(0, 3, 200)
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.8), sharey=True)
     for ax, a, title in [(axes[0], 1.0, "PIM seeding only"), (axes[1], smx, f"PIM seeding + SMX alignment (×{smx:g})")]:
@@ -208,7 +208,7 @@ def fig4(df, outdir, ntag, smx, gshare=None):
             for stages, ls, _ in sets:
                 y = amdahl(frac.loc[p], stages, s, a)
                 ax.plot(s, y, color=c, lw=2, ls=ls, label=PLABEL[p] if ls == "-" else None)
-                if ls == "-" or (ls == "--" and a > 1):
+                if ls == "-" or (ls == "--" and a > 1 and gshare):
                     ax.text(s[-1] * 1.08, y[-1], f"{y[-1]:.2f}×", fontsize=7.5, color=INK, va="center")
         ax.set_xscale("log")
         ax.set_xlabel("Seeding speedup from PIM (×)")
