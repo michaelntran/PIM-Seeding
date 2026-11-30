@@ -1,0 +1,23 @@
+[M::main::11.893*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::14.649*0.99] mid_occ = 136
+[M::mm_idx_stat] kmer size: 19; skip: 19; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::16.964*0.99] distinct minimizers: 214664461 (92.23% are singletons); average occurrences: 1.372; average spacing: 10.529; total length: 3099922541
+[M::worker_pipeline::25.516*4.65] mapped 8109 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-bkt -t 16 -c -x map-hifi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-hifi.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_hifi.fq
+[M::main] Real time: 26.287 sec; CPU: 119.520 sec; Peak RSS: 15.853 GB
+[MM_PROF] tag=map-hifi,real hw=0
+[MM_PROF] sketch                   2.2436 s   2.19%
+[MM_PROF] seed_lookup              3.4671 s   3.39%
+[MM_PROF] seed_anchor_sort         4.2920 s   4.19%
+[MM_PROF] chain                   22.4358 s  21.92%
+[MM_PROF] align                   69.3627 s  67.76%
+[MM_PROF] frag_total             102.3645 s 100.00%
+[MM_PROF] anchor_gather            1.7321 s   1.69%
+[MM_PROF] anchor_radix_sort        2.5599 s   2.50%
+[MM_PROF] anchor_heap_merge        0.0000 s   0.00%
+[MM_PROF] other                    0.5633 s   0.55%
+[MM_PROF] frags                      8109
+[MM_PROF] lookup_calls               8109
+[MM_PROF] minimizers_queried     14998460
+[MM_PROF] anchors                66959683

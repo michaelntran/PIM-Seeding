@@ -1,0 +1,23 @@
+[M::main::5.379*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::6.441*0.99] mid_occ = 694
+[M::mm_idx_stat] kmer size: 15; skip: 10; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::7.083*0.99] distinct minimizers: 100167746 (38.80% are singletons); average occurrences: 5.519; average spacing: 5.607; total length: 3099922541
+[M::worker_pipeline::20.386*6.35] mapped 24386 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-bkt -t 16 -c -x map-ont /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-ont.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_ont.fq
+[M::main] Real time: 20.779 sec; CPU: 129.757 sec; Peak RSS: 12.280 GB
+[MM_PROF] tag=map-ont,real hw=0
+[MM_PROF] sketch                   2.7256 s   2.22%
+[MM_PROF] seed_lookup              7.8609 s   6.40%
+[MM_PROF] seed_anchor_sort        31.4044 s  25.57%
+[MM_PROF] chain                   27.2215 s  22.16%
+[MM_PROF] align                   52.6856 s  42.90%
+[MM_PROF] frag_total             122.8186 s 100.00%
+[MM_PROF] anchor_gather            8.2395 s   6.71%
+[MM_PROF] anchor_radix_sort       23.1649 s  18.86%
+[MM_PROF] anchor_heap_merge        0.0000 s   0.00%
+[MM_PROF] other                    0.9206 s   0.75%
+[MM_PROF] frags                     24386
+[MM_PROF] lookup_calls              24386
+[MM_PROF] minimizers_queried     28053829
+[MM_PROF] anchors               606292548

@@ -76,6 +76,7 @@ Status as of 2026-11-30. Raw outputs are in `results/<job>/`, figures in `figure
 | E6 | 8646559 | 3 repeats of E3 | pinned with `numactl --cpunodebind=0 --membind=0` |
 | E7 | 8650709 (real), 8651574 (sim) | Anchor gather vs sort split, simulated + real reads, 3 repeats | 1 thread, pinned |
 | E8 | 8650709 (real), 8651574 (sim) | Thread sweep, 1/2/4/8/16/32 threads, with HW counters | memory interleaved over all 8 NUMA nodes |
+| E10 | 8658073 | Per-bucket lookup/hit counts for the PIM model (separate counting build, timing not used) | 16 threads, sim + real |
 | E9 | 8651574 | PAF identity on the full simulated read sets with the new timers: **identical** for all presets | 32 threads |
 
 The simulated-read part of job 8650709 failed because of a path bug in the job script (`datasr_1.fq`). Its identity check compared two empty outputs, so that file is renamed `checks_INVALID_sim_paths_broken.csv`. The simulated runs were redone in 8651574, and the check now rejects empty output.
@@ -151,6 +152,46 @@ Times are % of mapping time at 1 thread, median of 3. DRAM fills are per kilo-in
 - **Real reads shift time toward alignment.** Real ONT (R9.4.1, Q8) spends 44% in alignment vs 23% simulated, and real HiFi spends more in chaining.
 - **The SMX-alone HiFi projection on real reads (3.16×) nearly matches SMX's reported 3.3–4.1×.**
 - **The pipeline is unchanged on real reads.** Seeding's microarchitectural behavior (IPC, DRAM fills) is the same on real and simulated reads.
+
+## 4b. Preliminary PIM result: analytical model (E10, job 8658073)
+
+There is no PIM kernel yet. Instead, `model/pim_model.py` combines measured workload numbers with UPMEM hardware figures published in PrIM (Gómez-Luna et al., arXiv 2105.03814v6).
+
+**What is measured.** A separate counting build of minimap2 (`-DMM_BUCKET_STATS`, `slurm/06_bucket_stats.sbatch`) records, for each of the 16,384 index buckets: lookups, kept seeds, kept positions, and how many 2 KB reads the gather needs. CPU times come from the 32-thread runs in E8.
+
+**Modeled design.**
+- Buckets go to 2,560 DPUs round-robin; packing buckets by load is shown as a best case.
+- The host sends 8 B per minimizer.
+- Each DPU probes its hash table in its own memory, gathers the positions, and returns 8 B per position plus a 4 B count per lookup.
+- The host keeps the sort and heap merge.
+
+**Hardware figures, from PrIM.**
+- 350 MHz DPUs, at about 1 instruction per cycle once ≥11 tasklets are running.
+- DPU memory access cost α + 0.5 cycles/B. α is calibrated to PrIM's random-access rate (optimistic) or set to 77 cycles (pessimistic).
+- 40–120 instructions per lookup.
+- Host↔DPU transfers: 6.68 GB/s (CPU→DPU) and 4.74 GB/s (DPU→CPU) per 64-DPU rank, measured by PrIM. Ranks are either **serialized**, as PrIM observed, or **all 40 in parallel** (idealized).
+
+**Results** (figures 9 and 10; full table in `figures/out/pim_model.csv`). Seeding speedup is for the offloaded lookup + gather versus 32 CPU threads.
+
+| | Transfers serialized across ranks | Transfers parallel across ranks | SMX only | SMX + PIM (parallel) |
+|---|---|---|---|---|
+| HiFi (sim / real) | 1.1 / 1.0× | 8.6–18 / 7.7–14× | 2.83 / 3.03× | 3.72 / 3.49× |
+| ONT (sim / real) | 0.44 / 0.51× | 8.2–11 / 10–12× | 1.27 / 1.73× | 1.55 / 2.23× |
+| sr (sim / real) | 0.16 / 0.11× | 2.8–3.0 / 1.5–1.6× | 1.16 / 1.30× | 1.22 / 1.32× |
+
+**Takeaways.**
+- **DPU compute is not the bottleneck.** The slowest DPU takes 4–35 ms, versus 65–570 ms of 32-thread CPU time for the same work.
+- **Returning positions to the CPU dominates.** The DPU→CPU transfer of positions, 8 B each (230M of them for 200k short-read pairs), sets the result. With PrIM's measured serialized rank transfers, PIM seeding is *slower* than the CPU for ONT and short reads. With parallel rank transfers it is 8–18× faster for long reads.
+- **Load imbalance is moderate, from hot buckets.** The slowest DPU carries 1.9–7.3× the average load; for real short reads it is 7.3×. The bucket is the smallest unit of assignment, so packing buckets by load helps only partly.
+- **Design implications for the final project:**
+  - shrink what comes back: compressed or delta-coded positions, or filtering and chaining on the DPU so only promising anchors return;
+  - transfer to ranks in parallel;
+  - split hot buckets (a larger `-b`, or replicating hot buckets).
+- **Caveats.**
+  - This is a model, not a simulation: DPU instruction counts are estimated.
+  - It assumes no overlap between CPU work and PIM transfers.
+  - The 32-thread CPU time is summed thread time ÷ 32.
+  - The uPIMulator kernel (section 5) is meant to validate this model.
 
 ## 5. What is still needed (12/1–12/18)
 1. **PIM toolchain.** sdk.upmem.com did not respond from the cluster. Options:
