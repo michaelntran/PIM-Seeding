@@ -332,3 +332,74 @@ index 0000000..ac9b2fc
 +#define MMP_CNT(c, v) __atomic_fetch_add(&mmp_cnt[(c)], (uint64_t)(v), __ATOMIC_RELAXED)
 +
 +#endif
+diff --git a/mmpriv.h b/mmpriv.h
+index 6de9d0c..4e2d36e 100644
+--- a/mmpriv.h
++++ b/mmpriv.h
+@@ -44,6 +44,9 @@ typedef struct {
+ 	uint32_t q_span:31, flt:1;
+ 	uint32_t seg_id:31, is_tandem:1;
+ 	const uint64_t *cr;
++#ifdef MM_BUCKET_STATS
++	uint32_t bkt; /* CMSC818J: index bucket of this minimizer (PIM load model) */
++#endif
+ } mm_seed_t;
+ 
+ typedef struct {
+diff --git a/seed.c b/seed.c
+index fc5c14e..a70d9dd 100644
+--- a/seed.c
++++ b/seed.c
+@@ -1,6 +1,26 @@
+ #include "mmpriv.h"
+ #include "kalloc.h"
+ #include "ksort.h"
++#ifdef MM_BUCKET_STATS
++/* CMSC818J: per-index-bucket load for the PIM model. Written at exit to $MM_BUCKET_OUT as
++ * bucket,lookups,found,kept_seeds,kept_hits,kept_multi_seeds,kept_dma2k */
++#include <stdio.h>
++#include <stdlib.h>
++#define MMB_MAX (1<<16)
++static uint64_t mmb[MMB_MAX][6];
++static int mmb_nb = 0;
++#define MMB_ADD(b, i, v) __atomic_fetch_add(&mmb[(b)][(i)], (uint64_t)(v), __ATOMIC_RELAXED)
++__attribute__((destructor)) static void mmb_dump(void)
++{
++	const char *fn = getenv("MM_BUCKET_OUT"); FILE *fp; int i;
++	if (fn == 0 || mmb_nb == 0 || (fp = fopen(fn, "w")) == 0) return;
++	fprintf(fp, "bucket,lookups,found,kept_seeds,kept_hits,kept_multi_seeds,kept_dma2k\n");
++	for (i = 0; i < mmb_nb; ++i)
++		fprintf(fp, "%d,%llu,%llu,%llu,%llu,%llu,%llu\n", i, (unsigned long long)mmb[i][0], (unsigned long long)mmb[i][1],
++				(unsigned long long)mmb[i][2], (unsigned long long)mmb[i][3], (unsigned long long)mmb[i][4], (unsigned long long)mmb[i][5]);
++	fclose(fp);
++}
++#endif
+ 
+ void mm_seed_mz_flt(void *km, mm128_v *mv, int32_t q_occ_max, float q_occ_frac)
+ {
+@@ -40,8 +60,14 @@ mm_seed_t *mm_seed_collect_all(void *km, const mm_idx_t *mi, const mm128_v *mv,
+ 		uint32_t q_pos = (uint32_t)p->y, q_span = p->x & 0xff;
+ 		int t;
+ 		cr = mm_idx_get(mi, p->x>>8, &t);
++#ifdef MM_BUCKET_STATS
++		{ uint32_t bk = (p->x>>8) & ((1U<<mi->b) - 1); mmb_nb = 1<<mi->b; MMB_ADD(bk, 0, 1); if (t) MMB_ADD(bk, 1, 1); }
++#endif
+ 		if (t == 0) continue;
+ 		q = &m[k++];
++#ifdef MM_BUCKET_STATS
++		q->bkt = (p->x>>8) & ((1U<<mi->b) - 1);
++#endif
+ 		q->q_pos = q_pos, q->q_span = q_span, q->cr = cr, q->n = t, q->seg_id = p->y >> 32;
+ 		q->is_tandem = q->flt = 0;
+ 		if (i > 0 && p->x>>8 == mv->a[i - 1].x>>8) q->is_tandem = 1;
+@@ -122,6 +148,10 @@ mm_seed_t *mm_collect_matches(void *km, int *_n_m, int qlen, int max_occ, int ma
+ 			} else rep_en = en;
+ 		} else {
+ 			*n_a += q->n;
++#ifdef MM_BUCKET_STATS
++			MMB_ADD(q->bkt, 2, 1); MMB_ADD(q->bkt, 3, q->n);
++			if (q->n > 1) { MMB_ADD(q->bkt, 4, 1); MMB_ADD(q->bkt, 5, (q->n * 8 + 2047) / 2048); }
++#endif
+ 			(*mini_pos)[(*n_mini_pos)++] = (uint64_t)q->q_span<<32 | q->q_pos>>1;
+ 			m[n_m++] = *q;
+ 		}
