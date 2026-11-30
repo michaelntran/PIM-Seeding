@@ -1,0 +1,30 @@
+[M::main::18.093*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::18.094*0.99] mid_occ = 1000
+[M::mm_idx_stat] kmer size: 21; skip: 11; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::20.973*0.99] distinct minimizers: 381310411 (95.44% are singletons); average occurrences: 1.287; average spacing: 6.319; total length: 3099922541
+ERROR: failed to open file '/fs/cbcb-lab/mpop/michael_tran/pim-seed/datasr_1.fq': No such file or directory
+ERROR: failed to map the query file
+Command exited with non-zero status 1
+	Command being timed: "/fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 2 -c -x sr /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.sr.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/datasr_1.fq /fs/cbcb-lab/mpop/michael_tran/pim-seed/datasr_2.fq"
+	User time (seconds): 12.06
+	System time (seconds): 10.18
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:22.44
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 11147444
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 2408822
+	Voluntary context switches: 8
+	Involuntary context switches: 336
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 8
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

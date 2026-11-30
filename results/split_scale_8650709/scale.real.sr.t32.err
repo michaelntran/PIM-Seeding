@@ -1,0 +1,47 @@
+[M::main::18.545*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::18.545*0.99] mid_occ = 1000
+[M::mm_idx_stat] kmer size: 21; skip: 11; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::21.412*0.99] distinct minimizers: 381310411 (95.44% are singletons); average occurrences: 1.287; average spacing: 6.319; total length: 3099922541
+[M::worker_pipeline::23.446*3.06] mapped 337838 sequences
+[M::worker_pipeline::23.526*3.05] mapped 62162 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 32 -c -x sr /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.sr.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_sr_1.fq /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_sr_2.fq
+[M::main] Real time: 24.963 sec; CPU: 73.204 sec; Peak RSS: 11.133 GB
+[MM_PROF] tag=sr,real_scale_t32 hw=1
+[MM_PROF] sketch                   0.9562 s   1.91%  IPC=2.14  L1D-MPKI=2.6  DRAMfill-PKI=0.06
+[MM_PROF] seed_lookup              2.3772 s   4.75%  IPC=0.18  L1D-MPKI=47.1  DRAMfill-PKI=30.05
+[MM_PROF] seed_anchor_sort         8.5492 s  17.07%  IPC=1.89  L1D-MPKI=3.2  DRAMfill-PKI=0.36
+[MM_PROF] chain                   19.8669 s  39.68%  IPC=3.21  L1D-MPKI=9.9  DRAMfill-PKI=0.04
+[MM_PROF] align                   11.5711 s  23.11%  IPC=3.47  L1D-MPKI=2.1  DRAMfill-PKI=0.02
+[MM_PROF] frag_total              50.0734 s 100.00%  IPC=2.79  L1D-MPKI=7.3  DRAMfill-PKI=0.18
+[MM_PROF] anchor_gather            0.0000 s   0.00%
+[MM_PROF] anchor_radix_sort        0.0000 s   0.00%
+[MM_PROF] anchor_heap_merge        8.5492 s  17.07%  IPC=1.89  L1D-MPKI=3.2  DRAMfill-PKI=0.36
+[MM_PROF] other                    6.7527 s  13.49%  IPC=2.26  L1D-MPKI=18.6  DRAMfill-PKI=0.09
+[MM_PROF] frags                    200000
+[MM_PROF] lookup_calls             210655
+[MM_PROF] minimizers_queried      8673226
+[MM_PROF] anchors               373869770
+	Command being timed: "/fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 32 -c -x sr /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.sr.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_sr_1.fq /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_sr_2.fq"
+	User time (seconds): 59.60
+	System time (seconds): 13.77
+	Percent of CPU this job got: 291%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:25.16
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 11673352
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 2503367
+	Voluntary context switches: 457
+	Involuntary context switches: 7273
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 32
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -1,0 +1,178 @@
+# Experiment log: profiling minimap2 seeding for PIM offload
+
+Status as of 2026-11-30. Raw outputs are in `results/<job>/`, figures in `figures/out/`.
+
+## 1. Setup
+
+### Hardware (UMIACS Nexus, `cbcb` partition)
+| | |
+|---|---|
+| Nodes | `cbcb15` (E0–E6), `cbcb18` (E7–E9 real reads), `cbcb06` (E7–E9 simulated). All are the same model, reserved with `--constraint=EPYC-7313 --exclusive` |
+| CPU | 2 × AMD EPYC 7313 (Zen 3, 16 cores each, SMT off → 32 hardware threads), ~3.6 GHz measured under load |
+| Caches | 32 KiB L1D + 512 KiB L2 per core; 32 MiB L3 per 4-core CCD (256 MiB total) |
+| Memory topology | 8 NUMA nodes (4 cores each); kernel AutoNUMA page migration on (`numa_balancing=1`) |
+| Memory bandwidth (STREAM Triad, measured) | 26.9 GB/s with 1 thread; 217 GB/s with 32 threads |
+
+### Software
+- minimap2 **v2.28** (commit 8170693), built with `-O3 -g`. There are two binaries: stock and instrumented.
+  The instrumentation is in `profiling/minimap2-v2.28-prof.patch`.
+- The tools (samtools, wgsim, pbsim3, seqkit, numactl) come from a user-space micromamba environment.
+  See `slurm/00_setup_login.sh`.
+
+### Reference and indexes
+- **Reference:** GRCh38 no-alt analysis set from NCBI (3.1 Gb, includes decoys/EBV).
+- **Indexes:** one per preset, built with stock minimap2: `sr` (8.7 GB), `map-hifi` (5.8 GB), `map-ont` (7.3 GB).
+  Each index is far larger than the 256 MiB L3, so random index accesses go to DRAM.
+
+### Read sets
+| Set | Preset | How produced | Size |
+|---|---|---|---|
+| Simulated short reads | `sr` | wgsim, 2×150 bp, 0.1% error, from chr1–22,X,Y | 200k pairs (60 Mb) |
+| Simulated "HiFi-like" | `map-hifi` | pbsim3 errhmm (SEQUEL model), mean 15 kb, **99.9% accuracy** | 10,298 reads (154 Mb) |
+| Simulated ONT | `map-ont` | pbsim3 errhmm (ONT model), mean 10 kb, 93% accuracy | 12,446 reads (124 Mb) |
+| **Real Illumina** (new) | `sr` | GIAB HG002, NIST HiSeq 2500 2×148 bp, flowcell `H8VC6ADXX` lane 1 (pairs 1.0M–1.2M) | 200k pairs (59 Mb), mean Q33.7 |
+| **Real PacBio HiFi** (new) | `map-hifi` | GIAB HG002, Sequel II CCS 15–20 kb chemistry 2, cell `m64011_190830_220126` (first 150 Mb) | 8,109 reads, N50 18.6 kb, mean Q31.4 |
+| **Real ONT** (new) | `map-ont` | GIAB HG002, ultra-long R9.4.1 / Guppy 3.4.5 (reads ≥1 kb, first 150 Mb) | 24,386 reads, N50 9.3 kb, mean Q8.4 |
+
+`slurm/04_get_real_reads.sh` builds the real sets. It streams only the start of each GIAB file instead of downloading the whole thing.
+
+### Instrumentation (what is measured)
+- **Stage timers** sit at stage boundaries in `map.c`. Times are summed CPU time across worker threads.
+
+  | Stage | What it covers |
+  |---|---|
+  | `sketch` | `mm_sketch`, minimizer computation |
+  | `seed_lookup` | `mm_collect_matches`: hash probe per minimizer; returns pointers into the index position array |
+  | `seed_anchor_sort` | turns hits into anchors (reads every position) and sorts them |
+  | `chain` | all `mg_lchain_dp` / `mg_lchain_rmq` calls |
+  | `align` | `mm_align_skeleton` (ksw2, enabled with `-c`) |
+  | `other` | fragment total minus the above |
+
+- **New sub-timers** split `seed_anchor_sort` into:
+  - `anchor_gather`: the loop that reads each position;
+  - `anchor_radix_sort`: the sort;
+  - `anchor_heap_merge`: used by `sr`, whose fused gather-and-heap-merge cannot be split.
+- **Hardware counters** come from in-process `perf_event_open`, user mode only, because the `perf` tool isn't installed. Events:
+  - cycles
+  - instructions
+  - L1D read misses
+  - cache misses
+  - raw `0x4844`: Zen 3 *LsAnyFillsFromSys* (MemIo local + remote), i.e. L1D fills that came from DRAM
+- **Counter validation** (`profiling/hwcheck.c`): a 1 GiB random pointer chase reads ≈0.97 DRAM fills per load at ≈92 ns per load, which confirms the event counts DRAM accesses.
+  - Caveat: lines brought in by the L2 hardware prefetcher are not counted. Streaming stages are therefore undercounted, and their roofline intensity is an upper bound.
+  - Random lookups are counted correctly.
+- **Correctness check:** the instrumented binary's PAF output is byte-identical to stock minimap2 for all three presets.
+
+## 2. Experiments run
+
+| ID | Job | What | Conditions |
+|---|---|---|---|
+| E0 | 8646175 | Hardware-counter validation (pointer chase vs sequential) | 1 thread |
+| E1 | 8646175 | PAF identity check, stock vs instrumented | small subsets, 8 threads |
+| E2 | 8646175 | Stage-time breakdown, all presets | 1 thread and 32 threads, not pinned |
+| E3 | 8646175 | Per-stage IPC, L1D MPKI, DRAM fills/kilo-instr | 1 thread |
+| E4 | 8646175 | STREAM bandwidth roofs | 1 thread and 32 threads |
+| E5 | 8646447 | 3 repeats of E3 | not pinned: **bimodal**, see below |
+| E6 | 8646559 | 3 repeats of E3 | pinned with `numactl --cpunodebind=0 --membind=0` |
+| E7 | 8650709 (real), 8651574 (sim) | Anchor gather vs sort split, simulated + real reads, 3 repeats | 1 thread, pinned |
+| E8 | 8650709 (real), 8651574 (sim) | Thread sweep, 1/2/4/8/16/32 threads, with HW counters | memory interleaved over all 8 NUMA nodes |
+| E9 | 8651574 | PAF identity on the full simulated read sets with the new timers: **identical** for all presets | 32 threads |
+
+The simulated-read part of job 8650709 failed because of a path bug in the job script (`datasr_1.fq`). Its identity check compared two empty outputs, so that file is renamed `checks_INVALID_sim_paths_broken.csv`. The simulated runs were redone in 8651574, and the check now rejects empty output.
+
+## 3. What we learned so far (simulated reads)
+
+**Where the time goes.** Medians of 3 pinned 1-thread runs, in seconds:
+
+| Preset | Lookup | Anchor build | Chain | Align | Total | Seeding share | Align share |
+|---|---|---|---|---|---|---|---|
+| sr | 1.14 | 5.32 | 12.19 | 4.11 | 28.13 | 23% | 15% |
+| HiFi-like | 1.69 | 2.30 | 5.69 | 25.07 | 37.27 | 11% | 67% |
+| ONT | 2.66 | 26.03 | 27.01 | 17.34 | 76.42 | 38% | 23% |
+
+At 32 threads the seeding share is 15% (HiFi), 28% (sr) and 42% (ONT).
+
+**Seed lookup is latency-bound, not bandwidth-bound.**
+- It runs at **0.26–0.35 IPC**; every other stage runs at 1.3–5.
+- It takes **27–29 DRAM fills per 1,000 instructions**; every other stage takes under 1.5.
+- Its achieved bandwidth is only **2.0–2.7 GB/s**, about 10% of single-thread STREAM.
+- So the core is stalled on dependent random DRAM accesses. More bandwidth would not help.
+- That matches the PIM model: many independent memory banks, each with nearby compute and many threads to hide latency.
+
+**The hash lookup is only part of the random access.** minimap2's lookup returns a *pointer*. The random reads of genome positions happen afterwards, in anchor build: 230M anchors from 8.4M minimizers for 200k short-read pairs. A PIM design must therefore return anchors, not pointers. E7 measures how much of anchor build is gathering and how much is sorting.
+
+**Amdahl's law with SMX** (simulated reads; fig4 assumes the whole anchor stage moves to PIM, which E7 shows is optimistic). We assume SMX's 274× alignment speedup (SMX §9.3).
+
+| Preset | SMX only | Seeding share after SMX | SMX + 10× PIM seeding | Limit (seeding free) |
+|---|---|---|---|---|
+| HiFi-like | 2.82× | 41% | 4.47× | 4.78× |
+| ONT | 1.27× | 53% | 2.42× | 2.70× |
+| sr | 1.18× | 32% | 1.66× | 1.74× |
+
+Our 2.82× for SMX only on HiFi is consistent with SMX's own 3.3–4.1×. They measured a 70–76% alignment share; ours is 65–67%.
+
+**NUMA placement matters as much as anything else.**
+- Unpinned 1-thread runs were bimodal: HiFi lookup took 17 s in two runs and 3.9 s in the third.
+- Instructions and user cycles were identical across those runs. The difference was kernel time from AutoNUMA migrating the 5.7 GB index between memory nodes.
+- Pinning made runs repeat to within 1%. Pinned lookup was about 2× faster than the best unpinned run, because remote-node DRAM latency is higher.
+- This is a direct demonstration that seeding is sensitive to memory latency and data placement.
+
+## 4. Results of E7–E9 (figures 6–8)
+
+**E8: thread scaling (fig7). Seeding is latency-bound at every thread count.**
+- One seed lookup costs **190–320 ns of thread time** whether 1 or 32 threads run, for both simulated and real reads. That is about 2–3 dependent DRAM accesses per minimizer.
+- DRAM bandwidth during lookup grows in proportion to the number of threads, from 1.1–1.5 GB/s at 1 thread to **38–49 GB/s at 32 threads**. That is only about 20% of the 217 GB/s STREAM limit, so the bottleneck is how many misses can be in flight, not bandwidth.
+- Anchor gather shows the same pattern at 17–31 ns per anchor, reaching 22–31 GB/s at 32 threads for HiFi and ONT.
+
+**E7: anchor build split (fig6). Most of the anchor stage is sorting, which is not memory-bound.**
+
+Times are % of mapping time at 1 thread, median of 3. DRAM fills are per kilo-instruction.
+
+| | Lookup | Gather | Radix sort | DRAM fills (lookup / gather / sort) | IPC (lookup / gather / sort) |
+|---|---|---|---|---|---|
+| HiFi sim | 4.5% | 2.0% | 4.3% | 26 / 7.8 / 0.00 | 0.33 / 0.83 / 1.71 |
+| HiFi real | 2.0% | 1.1% | 2.6% | 25 / 7.5 / 0.01 | 0.35 / 0.88 / 1.68 |
+| ONT sim | 3.2% | 7.8% | 26.6% | 28 / 3.1 / 0.00 | 0.43 / 1.23 / 1.57 |
+| ONT real | 3.6% | 6.2% | 19.8% | 37 / 3.5 / 0.01 | 0.32 / 1.15 / 1.63 |
+| sr sim / real | 4.0 / 2.6% | 18.7 / 17.2% (gather + heap merge fused) | — | 25–27 / 0.4 | 0.37 / 1.9–2.0 |
+
+- **Only the lookup is strongly DRAM-bound.** Gather is moderately DRAM-bound. The radix sort, and sr's fused gather-and-merge, are compute- or cache-bound.
+- **The PIM-friendly share of runtime is smaller than fig4 assumed.** fig4 assumed the whole anchor stage would move to PIM. The parts that are clearly DRAM-bound (lookup + gather) are **3–6% (HiFi), 10–11% (ONT) and 3–4% (sr)** of 1-thread runtime.
+- **Design implication.** With a hash-bucket partition, each DPU's anchors are scattered across the genome, so the host must still do a global sort. With a **reference-position partition**, each DPU owns a contiguous genome range, so it could return anchors already sorted, and the host would only concatenate them. That would bring the sort, up to 20–27% for ONT, into the PIM-offloadable share. This trade-off (load balance and replicated minimizers vs. removing the host sort) is a key design question for the final project.
+
+**E7: simulated vs real reads (fig8, `figures/out/sim_vs_real_amdahl.csv`).**
+
+| Preset | Set | Align share | SMX only | SMX + 10× PIM (lookup + whole anchor stage) | SMX + 10× PIM (lookup + gather only) |
+|---|---|---|---|---|---|
+| sr | sim / real | 15% / 24% | 1.17× / 1.32× | 1.54× / 1.73× | 1.22× / 1.36× |
+| HiFi | sim / real | 67% / 69% | 3.01× / 3.16× | 4.26× / 3.77× | 3.66× / 3.47× |
+| ONT | sim / real | 23% / 44% | 1.29× / 1.78× | 2.29× / 3.37× | 1.48× / 2.11× |
+
+- **Real reads shift time toward alignment.** Real ONT (R9.4.1, Q8) spends 44% in alignment vs 23% simulated, and real HiFi spends more in chaining.
+- **The SMX-alone HiFi projection on real reads (3.16×) nearly matches SMX's reported 3.3–4.1×.**
+- **The pipeline is unchanged on real reads.** Seeding's microarchitectural behavior (IPC, DRAM fills) is the same on real and simulated reads.
+
+## 5. What is still needed (12/1–12/18)
+1. **PIM toolchain.** sdk.upmem.com did not respond from the cluster. Options:
+   - download the UPMEM SDK on the Mac and copy it over;
+   - use uPIMulator's bundled toolchain;
+   - in either case, run it in an Apptainer container if glibc conflicts.
+2. **Decide how to partition the index** between hash buckets and reference position (see E7). Prototype both and measure load balance, replication, and host sort time.
+3. **Seed-hit statistics** for the transfer model: hits per minimizer after `mid_occ`, bytes per read in each direction, and how many index buckets each read touches.
+4. **PIM seeding kernel:**
+   - partition the 2^14 index buckets across DPUs (~3 MB per DPU for 2,560 DPUs);
+   - the host sketches and routes minimizers; DPU tasklets probe MRAM and gather positions;
+   - return `mm128_t` anchors;
+   - check that anchors match the CPU's exactly, read by read.
+5. **Simulation and scaling model:**
+   - SDK simulator for correctness; uPIMulator for cycle-level timing of an average-load DPU and the most-loaded DPU;
+   - analytic scaling to 2,560 DPUs, including host↔DPU transfer time and load imbalance.
+6. **Final figures:**
+   - PIM seeding speedup vs number of DPUs;
+   - PIM time breakdown (transfer-in, kernel, transfer-out);
+   - end-to-end bars: baseline, PIM, SMX, and PIM + SMX;
+   - bytes moved over the CPU memory bus;
+   - area and energy estimates from published UPMEM numbers.
+7. **Optional strengthening:**
+   - R10.4.1 ONT reads (GIAB 2023.05, ~Q20), since the current real ONT set is older R9.4.1 at ~Q8;
+   - a second CPU (EPYC 7502, Zen 2), to show the bottleneck is not specific to one machine.

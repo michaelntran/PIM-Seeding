@@ -1,0 +1,46 @@
+[M::main::8.525*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::9.619*0.99] mid_occ = 694
+[M::mm_idx_stat] kmer size: 15; skip: 10; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::10.267*0.99] distinct minimizers: 100167746 (38.80% are singletons); average occurrences: 5.519; average spacing: 5.607; total length: 3099922541
+[M::worker_pipeline::52.291*1.78] mapped 12446 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 2 -c -x map-ont /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-ont.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/ont.fq
+[M::main] Real time: 53.033 sec; CPU: 94.034 sec; Peak RSS: 8.138 GB
+[MM_PROF] tag=map-ont,sim_scale_t2 hw=1
+[MM_PROF] sketch                   2.1842 s   2.63%  IPC=2.49  L1D-MPKI=4.2  DRAMfill-PKI=0.00
+[MM_PROF] seed_lookup              4.9723 s   5.99%  IPC=0.21  L1D-MPKI=49.0  DRAMfill-PKI=27.68
+[MM_PROF] seed_anchor_sort        29.8612 s  35.97%  IPC=1.31  L1D-MPKI=11.5  DRAMfill-PKI=0.69
+[MM_PROF] chain                   27.0560 s  32.59%  IPC=2.63  L1D-MPKI=6.1  DRAMfill-PKI=0.02
+[MM_PROF] align                   17.6224 s  21.23%  IPC=5.00  L1D-MPKI=4.3  DRAMfill-PKI=0.04
+[MM_PROF] frag_total              83.0236 s 100.00%  IPC=2.51  L1D-MPKI=6.6  DRAMfill-PKI=0.30
+[MM_PROF] anchor_gather            9.5329 s  11.48%  IPC=0.76  L1D-MPKI=10.0  DRAMfill-PKI=3.66
+[MM_PROF] anchor_radix_sort       20.3283 s  24.48%  IPC=1.57  L1D-MPKI=11.8  DRAMfill-PKI=0.01
+[MM_PROF] anchor_heap_merge        0.0000 s   0.00%
+[MM_PROF] other                    1.3275 s   1.60%  IPC=3.10  L1D-MPKI=13.2  DRAMfill-PKI=0.02
+[MM_PROF] frags                     12446
+[MM_PROF] lookup_calls              12446
+[MM_PROF] minimizers_queried     21870744
+[MM_PROF] anchors               534146498
+	Command being timed: "/fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 2 -c -x map-ont /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-ont.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/ont.fq"
+	User time (seconds): 86.53
+	System time (seconds): 7.82
+	Percent of CPU this job got: 176%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:53.37
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 8533404
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1616491
+	Voluntary context switches: 26
+	Involuntary context switches: 307
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 40
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

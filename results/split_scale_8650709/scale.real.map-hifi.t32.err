@@ -1,0 +1,46 @@
+[M::main::14.256*0.99] loaded/built the index for 195 target sequence(s)
+[M::mm_mapopt_update::17.948*0.99] mid_occ = 136
+[M::mm_idx_stat] kmer size: 19; skip: 19; is_hpc: 0; #seq: 195
+[M::mm_idx_stat::21.061*0.99] distinct minimizers: 214664461 (92.23% are singletons); average occurrences: 1.372; average spacing: 10.529; total length: 3099922541
+[M::worker_pipeline::25.273*4.94] mapped 8109 sequences
+[M::main] Version: 2.28-r1209
+[M::main] CMD: /fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 32 -c -x map-hifi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-hifi.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_hifi.fq
+[M::main] Real time: 26.733 sec; CPU: 126.223 sec; Peak RSS: 19.549 GB
+[MM_PROF] tag=map-hifi,real_scale_t32 hw=1
+[MM_PROF] sketch                   2.9827 s   2.83%  IPC=2.60  L1D-MPKI=2.3  DRAMfill-PKI=0.01
+[MM_PROF] seed_lookup              3.5417 s   3.37%  IPC=0.20  L1D-MPKI=40.5  DRAMfill-PKI=25.73
+[MM_PROF] seed_anchor_sort         4.4184 s   4.20%  IPC=1.23  L1D-MPKI=11.7  DRAMfill-PKI=1.39
+[MM_PROF] chain                   22.8046 s  21.67%  IPC=2.44  L1D-MPKI=6.4  DRAMfill-PKI=0.04
+[MM_PROF] align                   70.7606 s  67.25%  IPC=4.71  L1D-MPKI=6.0  DRAMfill-PKI=0.18
+[MM_PROF] frag_total             105.2240 s 100.00%  IPC=3.85  L1D-MPKI=6.1  DRAMfill-PKI=0.22
+[MM_PROF] anchor_gather            1.7502 s   1.66%  IPC=0.55  L1D-MPKI=13.7  DRAMfill-PKI=7.65
+[MM_PROF] anchor_radix_sort        2.6682 s   2.54%  IPC=1.68  L1D-MPKI=11.3  DRAMfill-PKI=0.02
+[MM_PROF] anchor_heap_merge        0.0000 s   0.00%
+[MM_PROF] other                    0.7160 s   0.68%  IPC=3.13  L1D-MPKI=12.6  DRAMfill-PKI=0.07
+[MM_PROF] frags                      8109
+[MM_PROF] lookup_calls               8109
+[MM_PROF] minimizers_queried     14998460
+[MM_PROF] anchors                66959683
+	Command being timed: "/fs/cbcb-lab/mpop/michael_tran/pim-seed/bin/minimap2-prof -t 32 -c -x map-hifi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/GRCh38.map-hifi.mmi /fs/cbcb-lab/mpop/michael_tran/pim-seed/data/real/real_hifi.fq"
+	User time (seconds): 115.92
+	System time (seconds): 10.42
+	Percent of CPU this job got: 470%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:26.87
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 20498460
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 2491818
+	Voluntary context switches: 291
+	Involuntary context switches: 1194
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 48
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -15,7 +15,7 @@ index 17b13b6..27b7b2c 100644
  PROG=		minimap2
  PROG_EXTRA=	sdust minimap2-lite
 diff --git a/map.c b/map.c
-index 038888f..3e9050d 100644
+index 038888f..7f1e57c 100644
 --- a/map.c
 +++ b/map.c
 @@ -9,6 +9,7 @@
@@ -26,7 +26,7 @@ index 038888f..3e9050d 100644
  
  mm_tbuf_t *mm_tbuf_init(void)
  {
-@@ -107,7 +108,11 @@ static mm128_t *collect_seed_hits_heap(void *km, const mm_mapopt_t *opt, int max
+@@ -107,7 +108,12 @@ static mm128_t *collect_seed_hits_heap(void *km, const mm_mapopt_t *opt, int max
  	mm_seed_t *m;
  	mm128_t *a, *heap;
  
@@ -35,18 +35,20 @@ index 038888f..3e9050d 100644
  	m = mm_collect_matches(km, &n_m, qlen, max_occ, opt->max_max_occ, opt->occ_dist, mi, mv, n_a, rep_len, n_mini_pos, mini_pos);
 +	mmp_lap(MMP_LOOKUP, &mmp_s);
 +	MMP_CNT(MMPC_LOOKUP_CALLS, 1); MMP_CNT(MMPC_MINIMIZERS, mv->n); MMP_CNT(MMPC_ANCHORS, *n_a);
++	mmp_ts_t mmp_a0 = mmp_s; /* start of anchor build */
  
  	heap = (mm128_t*)kmalloc(km, n_m * sizeof(mm128_t));
  	a = (mm128_t*)kmalloc(km, *n_a * sizeof(mm128_t));
-@@ -151,6 +156,7 @@ static mm128_t *collect_seed_hits_heap(void *km, const mm_mapopt_t *opt, int max
+@@ -151,6 +157,8 @@ static mm128_t *collect_seed_hits_heap(void *km, const mm_mapopt_t *opt, int max
  	}
  	kfree(km, m);
  	kfree(km, heap);
 +	mmp_lap(MMP_ANCHOR, &mmp_s);
++	mmp_accum(MMP_SUB_HEAPMERGE, &mmp_a0, &mmp_s);
  
  	// reverse anchors on the reverse strand, as they are in the descending order
  	for (j = 0; j < n_rev>>1; ++j) {
-@@ -171,7 +177,11 @@ static mm128_t *collect_seed_hits(void *km, const mm_mapopt_t *opt, int max_occ,
+@@ -171,7 +179,12 @@ static mm128_t *collect_seed_hits(void *km, const mm_mapopt_t *opt, int max_occ,
  	int i, n_m;
  	mm_seed_t *m;
  	mm128_t *a;
@@ -55,18 +57,22 @@ index 038888f..3e9050d 100644
  	m = mm_collect_matches(km, &n_m, qlen, max_occ, opt->max_max_occ, opt->occ_dist, mi, mv, n_a, rep_len, n_mini_pos, mini_pos);
 +	mmp_lap(MMP_LOOKUP, &mmp_s);
 +	MMP_CNT(MMPC_LOOKUP_CALLS, 1); MMP_CNT(MMPC_MINIMIZERS, mv->n); MMP_CNT(MMPC_ANCHORS, *n_a);
++	mmp_ts_t mmp_a0 = mmp_s; /* start of anchor build */
  	a = (mm128_t*)kmalloc(km, *n_a * sizeof(mm128_t));
  	for (i = 0, *n_a = 0; i < n_m; ++i) {
  		mm_seed_t *q = &m[i];
-@@ -200,6 +210,7 @@ static mm128_t *collect_seed_hits(void *km, const mm_mapopt_t *opt, int max_occ,
+@@ -199,7 +212,10 @@ static mm128_t *collect_seed_hits(void *km, const mm_mapopt_t *opt, int max_occ,
+ 		}
  	}
  	kfree(km, m);
++	mmp_lap(MMP_SUB_GATHER, &mmp_s);
  	radix_sort_128x(a, a + (*n_a));
-+	mmp_lap(MMP_ANCHOR, &mmp_s);
++	mmp_lap(MMP_SUB_SORT, &mmp_s);
++	mmp_accum(MMP_ANCHOR, &mmp_a0, &mmp_s);
  	return a;
  }
  
-@@ -214,8 +225,11 @@ static void chain_post(const mm_mapopt_t *opt, int max_chain_gap_ref, const mm_i
+@@ -214,8 +230,11 @@ static void chain_post(const mm_mapopt_t *opt, int max_chain_gap_ref, const mm_i
  
  static mm_reg1_t *align_regs(const mm_mapopt_t *opt, const mm_idx_t *mi, void *km, int qlen, const char *seq, int *n_regs, mm_reg1_t *regs, mm128_t *a)
  {
@@ -78,7 +84,7 @@ index 038888f..3e9050d 100644
  	if (!(opt->flag & MM_F_ALL_CHAINS)) { // don't choose primary mapping(s)
  		mm_set_parent(km, opt->mask_level, opt->mask_len, *n_regs, regs, opt->a * 2 + opt->b, opt->flag&MM_F_HARD_MLEVEL, opt->alt_drop);
  		mm_select_sub(km, opt->pri_ratio, mi->k*2, opt->best_n, 0, opt->max_gap * 0.8, n_regs, regs);
-@@ -236,7 +250,9 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
+@@ -236,7 +255,9 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
  	mm_reg1_t *regs0;
  	km_stat_t kmst;
  	float chn_pen_gap, chn_pen_skip;
@@ -88,7 +94,7 @@ index 038888f..3e9050d 100644
  	for (i = 0, qlen_sum = 0; i < n_segs; ++i)
  		qlen_sum += qlens[i], n_regs[i] = 0, regs[i] = 0;
  
-@@ -247,8 +263,11 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
+@@ -247,8 +268,11 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
  	hash ^= __ac_Wang_hash(qlen_sum) + __ac_Wang_hash(opt->seed);
  	hash  = __ac_Wang_hash(hash);
  
@@ -100,7 +106,7 @@ index 038888f..3e9050d 100644
  	if (opt->flag & MM_F_HEAP_SORT) a = collect_seed_hits_heap(b->km, opt, opt->mid_occ, mi, qname, &mv, qlen_sum, &n_a, &rep_len, &n_mini_pos, &mini_pos);
  	else a = collect_seed_hits(b->km, opt, opt->mid_occ, mi, qname, &mv, qlen_sum, &n_a, &rep_len, &n_mini_pos, &mini_pos);
  
-@@ -273,11 +292,15 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
+@@ -273,11 +297,15 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
  	chn_pen_gap  = opt->chain_gap_scale * 0.01 * mi->k;
  	chn_pen_skip = opt->chain_skip_scale * 0.01 * mi->k;
  	if (opt->flag & MM_F_RMQ) {
@@ -116,7 +122,7 @@ index 038888f..3e9050d 100644
  	}
  
  	if (opt->bw_long > opt->bw && (opt->flag & (MM_F_SPLICE|MM_F_SR|MM_F_NO_LJOIN)) == 0 && n_segs == 1 && n_regs0 > 1) { // re-chain/long-join for long sequences
-@@ -287,8 +310,10 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
+@@ -287,8 +315,10 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
  			for (i = 0, n_a = 0; i < n_regs0; ++i) n_a += (int32_t)u[i];
  			kfree(b->km, u);
  			radix_sort_128x(a, a + n_a);
@@ -127,7 +133,7 @@ index 038888f..3e9050d 100644
  		}
  	} else if (opt->max_occ > opt->mid_occ && rep_len > 0 && !(opt->flag & MM_F_RMQ)) { // re-chain, mostly for short reads
  		int rechain = 0;
-@@ -310,8 +335,10 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
+@@ -310,8 +340,10 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
  			kfree(b->km, mini_pos);
  			if (opt->flag & MM_F_HEAP_SORT) a = collect_seed_hits_heap(b->km, opt, opt->max_occ, mi, qname, &mv, qlen_sum, &n_a, &rep_len, &n_mini_pos, &mini_pos);
  			else a = collect_seed_hits(b->km, opt, opt->max_occ, mi, qname, &mv, qlen_sum, &n_a, &rep_len, &n_mini_pos, &mini_pos);
@@ -138,7 +144,7 @@ index 038888f..3e9050d 100644
  		}
  	}
  	b->frag_gap = max_chain_gap_ref;
-@@ -358,6 +385,7 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
+@@ -358,6 +390,7 @@ void mm_map_frag(const mm_idx_t *mi, int n_segs, const int *qlens, const char **
  	kfree(b->km, a);
  	kfree(b->km, u);
  	kfree(b->km, mini_pos);
@@ -148,10 +154,10 @@ index 038888f..3e9050d 100644
  		km_stat(b->km, &kmst);
 diff --git a/mm_prof.c b/mm_prof.c
 new file mode 100644
-index 0000000..c8e9376
+index 0000000..806046a
 --- /dev/null
 +++ b/mm_prof.c
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,121 @@
 +#define _GNU_SOURCE
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -169,7 +175,8 @@ index 0000000..c8e9376
 +static uint64_t mmp_hw[MMP_N_STAGE][MMP_NHW];
 +static int mmp_hw_ok[MMP_NHW]; /* which events opened successfully (set by first thread) */
 +
-+static const char *mmp_stage_name[MMP_N_STAGE] = { "sketch", "seed_lookup", "seed_anchor_sort", "chain", "align", "frag_total" };
++static const char *mmp_stage_name[MMP_N_STAGE] = { "sketch", "seed_lookup", "seed_anchor_sort", "chain", "align", "frag_total",
++	"anchor_gather", "anchor_radix_sort", "anchor_heap_merge" };
 +static const char *mmp_cnt_name[MMPC_N_CNT] = { "frags", "lookup_calls", "minimizers_queried", "anchors" };
 +static const char *mmp_hw_name[MMP_NHW] = { "cycles", "instructions", "l1d_read_miss", "cache_miss", "dram_fill" };
 +
@@ -274,10 +281,10 @@ index 0000000..c8e9376
 +}
 diff --git a/mm_prof.h b/mm_prof.h
 new file mode 100644
-index 0000000..2c0be6b
+index 0000000..ac9b2fc
 --- /dev/null
 +++ b/mm_prof.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,47 @@
 +#ifndef MM_PROF_H
 +#define MM_PROF_H
 +/* CMSC818J: per-stage timers + hardware counters for minimap2.
@@ -288,7 +295,9 @@ index 0000000..2c0be6b
 +#include <stdint.h>
 +#include <time.h>
 +
-+enum { MMP_SKETCH = 0, MMP_LOOKUP, MMP_ANCHOR, MMP_CHAIN, MMP_ALIGN, MMP_FRAG_TOTAL, MMP_N_STAGE };
++enum { MMP_SKETCH = 0, MMP_LOOKUP, MMP_ANCHOR, MMP_CHAIN, MMP_ALIGN, MMP_FRAG_TOTAL,
++       /* sub-stages of MMP_ANCHOR (reported separately, not subtracted from "other") */
++       MMP_SUB_GATHER, MMP_SUB_SORT, MMP_SUB_HEAPMERGE, MMP_N_STAGE };
 +enum { MMPC_FRAGS = 0, MMPC_LOOKUP_CALLS, MMPC_MINIMIZERS, MMPC_ANCHORS, MMPC_N_CNT };
 +enum { MMH_CYCLES = 0, MMH_INSTR, MMH_L1D_MISS, MMH_CACHE_MISS, MMH_DRAM_FILL, MMP_NHW };
 +
