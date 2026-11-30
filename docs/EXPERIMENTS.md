@@ -101,7 +101,7 @@ At 32 threads the seeding share is 15% (HiFi), 28% (sr) and 42% (ONT).
 
 **The hash lookup is only part of the random access.** minimap2's lookup returns a *pointer*. The random reads of genome positions happen afterwards, in anchor build: 230M anchors from 8.4M minimizers for 200k short-read pairs. A PIM design must therefore return anchors, not pointers. E7 measures how much of anchor build is gathering and how much is sorting.
 
-**Amdahl's law with SMX** (simulated reads; fig4 assumes the whole anchor stage moves to PIM, which E7 shows is optimistic). We assume SMX's 274× alignment speedup (SMX §9.3).
+**Amdahl's law with SMX** (simulated reads; solid curves in fig4 assume the whole anchor stage moves to PIM; the dashed lookup + gather curve is the conservative case from E7). We assume SMX's 274× alignment speedup (SMX §9.3).
 
 | Preset | SMX only | Seeding share after SMX | SMX + 10× PIM seeding | Limit (seeding free) |
 |---|---|---|---|---|

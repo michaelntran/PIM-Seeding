@@ -170,8 +170,18 @@ def fig3(df, rundir, outdir):
     save(fig, outdir, "fig3_roofline")
 
 
-PIM_SETS = [(("seed_lookup", "seed_anchor_sort"), "-", "lookup + anchor gather on PIM"),
-            (("seed_lookup",), "--", "lookup only on PIM")]
+PIM_SETS = [(("seed_lookup", "seed_anchor_sort"), "-", "lookup + whole anchor stage (gather + sort) on PIM"),
+            (("seed_lookup", "anchor_gather"), "--", "lookup + anchor gather on PIM (sort stays on host)"),
+            (("seed_lookup",), ":", "lookup only on PIM")]
+
+
+def gather_share(split_dirs, ntag):
+    """Fraction of the anchor stage that is the DRAM-bound gather, per preset, from slurm/05 runs at the same
+    thread count (simulated reads). sr's gather is fused with a compute-bound heap merge -> counted as 0."""
+    d = pd.concat([pd.read_csv(os.path.join(x, "stages.csv"), header=None,
+                               names=["preset", "mode", "stage", "metric", "value"]) for x in split_dirs])
+    d = d[(d["mode"] == f"sim_scale_{ntag}") & (d["metric"] == "time_s")].set_index(["preset", "stage"])["value"]
+    return {p: (d.get((p, "anchor_gather"), 0.0) / d[(p, "seed_anchor_sort")]) for p in PRESETS}
 
 
 def amdahl(frac, pim_stages, s_seed, a_align):
@@ -180,29 +190,40 @@ def amdahl(frac, pim_stages, s_seed, a_align):
     return 1 / (rest + f_pim / s_seed + frac["align"] / a_align)
 
 
-def fig4(df, outdir, ntag, smx):
+def fig4(df, outdir, ntag, smx, gshare=None):
     t = stage_table(df, ntag)
     frac = t.div(t.sum(axis=1), axis=0)
+    sets = PIM_SETS
+    if gshare:
+        frac["anchor_gather"] = [frac.loc[p, "seed_anchor_sort"] * gshare[p] for p in frac.index]
+        print("anchor gather share of anchor stage:", {p: round(v, 3) for p, v in gshare.items()})
+    else:
+        sets = [x for x in PIM_SETS if "anchor_gather" not in x[0]]
     s = np.logspace(0, 3, 200)
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.8), sharey=True)
     for ax, a, title in [(axes[0], 1.0, "PIM seeding only"), (axes[1], smx, f"PIM seeding + SMX alignment (×{smx:g})")]:
         for p, c in zip(PRESETS, ["#257de0", "#f47230", "#00b894"]):
             if p not in frac.index or frac.loc[p].isna().all():
                 continue
-            for stages, ls, _ in PIM_SETS:
+            for stages, ls, _ in sets:
                 y = amdahl(frac.loc[p], stages, s, a)
                 ax.plot(s, y, color=c, lw=2, ls=ls, label=PLABEL[p] if ls == "-" else None)
-                if ls == "-":
-                    ax.text(s[-1] * 1.08, y[-1], f"{y[-1]:.1f}×", fontsize=8, color=INK, va="center")
+                if ls == "-" or (ls == "--" and a > 1):
+                    ax.text(s[-1] * 1.08, y[-1], f"{y[-1]:.2f}×", fontsize=7.5, color=INK, va="center")
         ax.set_xscale("log")
         ax.set_xlabel("Seeding speedup from PIM (×)")
         ax.set_title(title, color=INK, loc="left")
     from matplotlib.lines import Line2D
     axes[0].set_ylabel("End-to-end mapping speedup (×)")
     h, l = axes[0].get_legend_handles_labels()
-    h += [Line2D([], [], color=INK2, ls=ls, lw=2) for _, ls, _ in PIM_SETS]; l += [lab for _, _, lab in PIM_SETS]
-    axes[0].legend(h, l, fontsize=8)
-    fig.suptitle("Amdahl projection from measured stage fractions", x=0.01, y=1.04, ha="left", color=INK)
+    h += [Line2D([], [], color=INK2, ls=ls, lw=2) for _, ls, _ in sets]; l += [lab for _, _, lab in sets]
+    fig.legend(h, l, fontsize=8, ncol=2, loc="upper center", bbox_to_anchor=(0.5, 0.0))
+    if gshare:
+        fig.text(0.01, -0.17, "Gather share of the anchor stage from the 32-thread split runs (HiFi "
+                 f"{gshare['map-hifi']:.0%}, ONT {gshare['map-ont']:.0%}). sr builds anchors with a fused, compute-bound "
+                 "gather + heap merge, so its dashed curve equals lookup only.", fontsize=7.5, color=INK2)
+    fig.suptitle(f"Amdahl projection from measured stage fractions ({ntag.replace('t', '')} threads, simulated reads)",
+                 x=0.01, y=1.04, ha="left", color=INK)
     save(fig, outdir, "fig4_amdahl")
 
 
@@ -241,6 +262,7 @@ def main():
     ap.add_argument("--smx-align-speedup", type=float, default=274.0,
                     help="alignment speedup for SMX; 274x = SMX-accelerated minimap2 alignment (Doblas et al., MICRO'25, Sec. 9.3)")
     ap.add_argument("--hw-repeats", help="repeat-run dir (slurm/03_repeat.sbatch); use median for HW figures")
+    ap.add_argument("--split", nargs="+", help="slurm/05 run dirs; adds the lookup + gather-only curve to fig4")
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "out"))
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -256,7 +278,7 @@ def main():
         print(f"using median of {nrep} repeat runs for HW metrics")
     ntag = modes(df)
     fig1(df, a.out, ntag); fig2(df, a.out); fig3(df, a.rundir, a.out)
-    fig4(df, a.out, ntag, a.smx_align_speedup); fig5(df, a.out, ntag, a.smx_align_speedup)
+    fig4(df, a.out, ntag, a.smx_align_speedup, gather_share(a.split, ntag) if a.split else None); fig5(df, a.out, ntag, a.smx_align_speedup)
     # summary table for slides
     t = stage_table(df, ntag); frac = (t.div(t.sum(axis=1), axis=0) * 100).round(1)
     frac.to_csv(os.path.join(a.out, "stage_fractions_pct.csv")); print(frac)
