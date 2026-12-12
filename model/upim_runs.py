@@ -25,7 +25,7 @@ def load(dirs):
                              compiler=comp, run=os.path.basename(d0), lookups=st.queries, hits=st.hits,
                              probes=st.probes_per_lookup, cycles=g("_logic_cycle"), instr=g("_num_instructions"),
                              run_cyc=g("_breakdown_run"), dma=g("_breakdown_dma"), etc=g("_breakdown_etc"),
-                             bp=g("_backpressure")))
+                             bp=g("_backpressure"), mram_rd=g("_read_bytes"), mram_wr=g("_write_bytes")))
     s = pd.DataFrame(rows)
     # the same (preset, dpu, tasklets, mode) may have been rerun; keep the first
     return s.drop_duplicates(["preset", "dpu", "tasklets", "mode"]).reset_index(drop=True)
