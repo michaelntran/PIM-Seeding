@@ -324,7 +324,7 @@ Regenerate:
 
   Random-access throughput tops out at 48 GB/s, about 22% of STREAM's 217 GB/s.
 - **Fig 15, one DPU.** Roofs: the pipeline (1 instr/cycle × 350 MHz) and MRAM bandwidth (628 MB/s, PrIM). Points: the 36 simulated DPUs at 16 tasklets, using uPIMulator's instruction and MRAM byte counters, plus the 1→24 tasklet sweep.
-  - ONT and sr DPUs sit **on the MRAM bandwidth roof** (0.09–0.6 instructions per MRAM byte). The tasklets hide latency (fig 13), so a DPU is bandwidth-bound.
+  - ONT and sr DPUs run **close to the MRAM bandwidth roof** (median 64%; 0.09–0.6 instructions per MRAM byte). The tasklets hide latency (fig 13), so a DPU is bandwidth-bound.
   - HiFi DPUs (about 1–2 instructions per byte) sit at about 60% of the pipeline roof (IPC about 0.6).
 - **Fig 16, CPU and PIM instruction rooflines side by side.** Separate panels because x86 and DPU instructions are different units.
   - **(a) CPU.** At 1 thread (pinned, E7), lookup + gather moves 1.6–2.4 GB/s: 2.5–3.6 misses in flight on average (vs the 0.65 GB/s dependent-chain roof), 13–19% of what one core can sustain with enough independent chains.
