@@ -25,7 +25,7 @@ The project has three parts:
 - **Compressing positions on the DPU mostly doesn't pay off** (figs 11, 14b). Positions can't shrink below about 4 B, since a minimizer's few hits are spread across the whole genome. Encoding also costs the 350 MHz, 32-bit DPU 23–142 extra cycles per position (8–11 to copy it raw), so the bottleneck moves from the bus back to the DPU.
 - **PIM changes what limits seeding** (figs 15–17 vs fig 3).
   - On the CPU, lookup + gather is random-access bound. At 32 threads it moves 34–42 GB/s, 70–87% of the 48 GB/s random-access roof we measured (`profiling/mlp_chase.c`), though only 15–19% of STREAM.
-  - On the DPUs, ONT and short-read kernels sit on the MRAM bandwidth roof and HiFi at about 60% of the pipeline roof. With transfers included, every read type sits on the 11.5 GB/s host-link roof.
+  - Per unit (fig 18): one core reaches 8–10% of its DRAM roof on seed lookup; one DPU reaches a median 59–64% of its roof (MRAM for ONT and short reads, pipeline for HiFi). With transfers included, every read type sits on the 11.5 GB/s host-link roof.
   - Fig 17 puts both machines on one axis (seed positions per second): each sits near its own limit, and PIM wins only where it sends fewer bytes per position over its link than the CPU pulls from DRAM (HiFi).
 - **Short reads lose** because their preset keeps very repetitive minimizers. About 43 positions come back per lookup, while only the lookup itself is offloaded. Fig 11 and `figures/out/table_transfer.md` show the bandwidth each read type needs to break even.
 
@@ -54,6 +54,7 @@ The full experiment log is [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md): setup, ev
 | fig15 | Roofline of the seeding kernel on one DPU | uPIMulator (E11, E12) |
 | fig16 | CPU and PIM instruction rooflines side by side (compare with fig3), real reads, lookup + gather; CPU random-access roofs | E7, E8, E16 + model + uPIMulator |
 | fig17 | Work roofline: CPU and PIM on one axis (seed positions per second), one panel per read type | E8, E16 + model + uPIMulator |
+| fig18 | One CPU core vs one DPU, each against its own roofs: the core is latency-bound (8–10% of its DRAM roof), each DPU runs at 59–64% of its limit | E7, E16 + uPIMulator |
 
 ## Repository layout
 
@@ -84,7 +85,7 @@ python figures/plot_pim_model.py && python figures/plot_pim_bw.py               
 python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} \
     results/seed_sim_8881576 results/seed_sim_enc                                           # figs 12-14
 python figures/plot_pim_roofline.py --cpu results/split_scale_8650709 --mlp results/mlp_chase_8882772 \
-    results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576  # figs 15-17
+    results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576  # figs 15-18
 ```
 
 **Experiments** (x86-64 Linux with Slurm; paths and partition are set in `slurm/config.sh`):

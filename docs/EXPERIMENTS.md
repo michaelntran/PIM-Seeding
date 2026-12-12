@@ -313,7 +313,7 @@ Regenerate:
 .venv/bin/python figures/plot_pim_roofline.py --cpu results/split_scale_8650709 --mlp results/mlp_chase_8882772 results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576
 ```
 
-**Rooflines (figs 15–17), to compare with fig 3.** `figures/plot_pim_roofline.py`; numbers in `figures/out/pim_roofline.csv` (figs 15–16) and `figures/out/work_roofline.csv` (fig 17). Figs 16–17 use the **real HG002 reads** and the same work on both machines: seed lookup + position gather. For sr, the CPU's gather is fused with the heap merge and stays on the host, so its CPU point is the lookup only (as in the model).
+**Rooflines (figs 15–18), to compare with fig 3.** `figures/plot_pim_roofline.py`; numbers in `figures/out/pim_roofline.csv` (figs 15–16) and `figures/out/work_roofline.csv` (fig 17). Figs 16–17 use the **real HG002 reads** and the same work on both machines: seed lookup + position gather. For sr, the CPU's gather is fused with the heap merge and stays on the host, so its CPU point is the lookup only (as in the model).
 
 - **CPU random-access roofs (E16).** `mlp_chase` walks K independent pointer chains per thread through a 4 GiB array; 64 B per access.
 
@@ -330,6 +330,10 @@ Regenerate:
   - **(a) CPU.** At 1 thread (pinned, E7), lookup + gather moves 1.6–2.4 GB/s: 2.5–3.6 misses in flight on average (vs the 0.65 GB/s dependent-chain roof), 13–19% of what one core can sustain with enough independent chains.
   - At 32 threads (E8) it moves **34–42 GB/s: 70–87% of the measured 48 GB/s random-access roof**, though only 15–19% of STREAM. So the multicore CPU is close to its practical limit for random access. "20% of STREAM" overstated its headroom: more threads or software prefetching could gain at most about 1.15–1.4×.
   - **(b) PIM.** The 2,560-DPU kernel alone (slowest DPU) reaches 26–147 DPU-GIPS, 10–28% of the aggregate roof; the gap is load imbalance across DPUs. Including transfers, every read type sits on the **11.5 GB/s host-link roof** (10.1–11.1 GB/s achieved).
+- **Fig 18, one CPU core vs one DPU** (real reads; numbers in `figures/out/core_vs_dpu_roofline.csv`). This is the per-unit view, so it pairs one pinned thread with one DPU; whole-system comparisons use 32 threads (figs 16–17).
+  - **One core:** seed lookup sits left of the ridge point (0.42–0.63 instructions per DRAM byte), in the memory-bound region, at **8–10% of the 26.9 GB/s DRAM roof** (2.0–2.7 GB/s). It is above the one-dependent-chain line (0.65 GB/s) but far below what one core sustains with 32 independent chains (12.6 GB/s): about 3 misses in flight, so it is latency-bound.
+  - **One DPU (16 tasklets):** sr and ONT run at a median **64% of the MRAM roof**, and HiFi at **59% of the pipeline roof** (55–76% across all 36 DPUs). The tasklet sweep shows how: with 1 tasklet a DPU is also far below its roof, and 11–24 tasklets bring it to the limit.
+  - The point for the report: each DPU uses its memory 6–8× closer to its roof than a CPU core uses DRAM. Whole-system speed is a separate question (figs 16–17): 32 CPU cores together reach 70–87% of the CPU's random-access roof, and the PIM system is capped by the DPU→CPU link.
 - **Fig 17, work roofline: CPU and PIM on one axis, one panel per read type.** y = seed positions delivered per second; x = positions per byte moved at each level. Bandwidth roofs convert exactly (bytes/s × positions/byte). Compute roofs are peak instruction rate ÷ measured instructions per position, so they describe this code rather than the hardware.
 
   | | Positions | x86 / DPU instr per position | CPU, 32 thr | PIM kernel only | PIM incl. transfers | Speedup |
