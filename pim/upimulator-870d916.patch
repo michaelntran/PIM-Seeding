@@ -114,22 +114,27 @@ index 0000000..790b74b
 +add_subdirectory(dpu)
 diff --git a/golang/uPIMulator/benchmark/SEED/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/SEED/dpu/CMakeLists.txt
 new file mode 100644
-index 0000000..1521c5e
+index 0000000..5156588
 --- /dev/null
 +++ b/golang/uPIMulator/benchmark/SEED/dpu/CMakeLists.txt
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,11 @@
 +set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
-+set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/SEED/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS}")
++if(DEFINED ENV{UPIM_SEED_MODE} AND NOT "$ENV{UPIM_SEED_MODE}" STREQUAL "")
++  set(SEED_MODE $ENV{UPIM_SEED_MODE})
++else()
++  set(SEED_MODE 0)
++endif()
++set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/SEED/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DSEED_MODE=${SEED_MODE}")
 +
 +file(GLOB_RECURSE SRCS *.c)
 +
 +add_executable(SEED_device ${SRCS})
 diff --git a/golang/uPIMulator/benchmark/SEED/dpu/task.c b/golang/uPIMulator/benchmark/SEED/dpu/task.c
 new file mode 100644
-index 0000000..c1c3de9
+index 0000000..bb18e5e
 --- /dev/null
 +++ b/golang/uPIMulator/benchmark/SEED/dpu/task.c
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,169 @@
 +/*
 + * CMSC818J: minimap2 seed lookup + position gather on a DPU. See ../support/common.h for the layout.
 + * Each tasklet: DMA a block of query minimizers, probe the hash table in MRAM (one 16 B DMA per probe),
@@ -150,6 +155,30 @@ index 0000000..c1c3de9
 +BARRIER_INIT(my_barrier, NR_TASKLETS);
 +
 +#define EMPTY_KEY 0xFFFFFFFFFFFFFFFFULL
++#ifndef SEED_MODE
++#define SEED_MODE 0  // position encoding: 0 raw u64, 1 packed 5 B, 2 delta + LEB128, 3 split packed, 4 fast LEB128 (CMake, $UPIM_SEED_MODE)
++#endif
++#define PBLK 32  // positions staged per DMA when encoding (256 B)
++
++// byte-stream output for the compressed modes: flush the WRAM buffer to MRAM when full
++#define PUTB(b) do { obb[of++] = (uint8_t)(b); \
++    if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, OBUF); out += OBUF; of = 0; } } while (0)
++
++// mode 1: 5-byte packing (ref_id < 256 and pos << 1 | strand < 2^32, so the low 40 bits are lossless), byte by byte
++// mode 2: delta from the previous position in the list (lists are sorted), LEB128 varint; first value absolute
++// mode 3: mode 1 split per list: low 32 bits as aligned u32 stores, then the high bytes, list padded to 4 B
++// mode 4: mode 2 bytes, but LEB128 in 32-bit arithmetic when the delta fits in 32 bits (almost always)
++#define VARINT64(v) do { uint64_t _v = (v); \
++    do { uint32_t _b = (uint32_t)_v & 0x7f; _v >>= 7; if (_v) _b |= 0x80; PUTB(_b); } while (_v); } while (0)
++#define VARINT32(v) do { uint32_t _w = (v); \
++    do { uint32_t _b = _w & 0x7f; _w >>= 7; if (_w) _b |= 0x80; PUTB(_b); } while (_w); } while (0)
++#define ENCODE(y) do { uint64_t _y = (y); \
++    if (mode == 1) { PUTB(_y); PUTB(_y >> 8); PUTB(_y >> 16); PUTB(_y >> 24); PUTB(_y >> 32); } \
++    else if (mode == 2) { VARINT64(_y - prev); prev = _y; } \
++    else { uint64_t _d = _y - prev; prev = _y; \
++        if ((uint32_t)(_d >> 32) == 0) VARINT32((uint32_t)_d); else VARINT64(_d); } } while (0)
++#define PUT32(w) do { *(uint32_t *)(obb + of) = (w); of += 4; \
++    if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, OBUF); out += OBUF; of = 0; } } while (0)
 +
 +int main(void) {
 +    unsigned int t = me();
@@ -160,6 +189,7 @@ index 0000000..c1c3de9
 +    uint32_t n_queries = DPU_INPUT_ARGUMENTS.n_queries;
 +    uint32_t mask = DPU_INPUT_ARGUMENTS.tbl_mask;
 +    uint32_t shift = DPU_INPUT_ARGUMENTS.shift;
++    const uint32_t mode = SEED_MODE;  // compile-time, so mode 0 compiles to the original raw kernel
 +    uint32_t max_occ = DPU_INPUT_ARGUMENTS.max_occ;
 +    uint32_t tbl = base + DPU_INPUT_ARGUMENTS.tbl_off;
 +    uint32_t pos = base + DPU_INPUT_ARGUMENTS.pos_off;
@@ -167,8 +197,10 @@ index 0000000..c1c3de9
 +    uint32_t out = base + DPU_OUT_OFFSETS[t], out_start = out;
 +
 +    uint64_t *qb = (uint64_t *)mem_alloc(QBLK * 8);
-+    uint64_t *ob = (uint64_t *)mem_alloc(OBUF);
++    uint64_t *ob = (uint64_t *)mem_alloc(OBUF + 8);
 +    uint64_t *ent = (uint64_t *)mem_alloc(16);
++    uint64_t *pb = mode ? (uint64_t *)mem_alloc(PBLK * 8) : 0;
++    uint8_t *obb = (uint8_t *)ob;
 +    uint32_t of = 0;  // bytes filled in ob
 +    uint32_t lookups = 0, found = 0, kept = 0;
 +    uint64_t hits = 0;
@@ -198,6 +230,46 @@ index 0000000..c1c3de9
 +            if (cnt) kept++;
 +            hits += cnt;
 +
++            if (mode) {  // compressed: header as 8 bytes, then encoded positions
++                uint64_t hdr = ((uint64_t)cnt << 32) | (q0 + j), prev = 0;
++                for (int k = 0; k < 8; k++) PUTB(hdr >> (8 * k));
++                if (cnt == 0) continue;
++                if (mode == 3) {  // split packing: u32 low words, then high bytes, then pad the list to 4 B
++                    if (single) { PUT32((uint32_t)val); PUTB(val >> 32); }
++                    else {
++                        uint32_t src = pos + (uint32_t)(val >> 32) * 8, left = cnt;
++                        while (left) {  // pass 1: low words
++                            uint32_t n = left < PBLK ? left : PBLK;
++                            mram_read((__mram_ptr void const *)src, pb, n * 8);
++                            for (uint32_t k = 0; k < n; k++) PUT32((uint32_t)pb[k]);
++                            src += n * 8; left -= n;
++                        }
++                        src = pos + (uint32_t)(val >> 32) * 8; left = cnt;
++                        while (left) {  // pass 2: high bytes (ref_id)
++                            uint32_t n = left < PBLK ? left : PBLK;
++                            mram_read((__mram_ptr void const *)src, pb, n * 8);
++                            for (uint32_t k = 0; k < n; k++) PUTB(((uint32_t *)pb)[2 * k + 1]);
++                            src += n * 8; left -= n;
++                        }
++                    }
++                    if (of & 3) {  // fixed-offset zero pad (see the end-of-stream pad below); ob has spare bytes
++                        obb[of] = 0; obb[of + 1] = 0; obb[of + 2] = 0;
++                        of = (of + 3) & ~3u;
++                        if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, OBUF); out += OBUF; of = 0; }
++                    }
++                    continue;
++                }
++                if (single) { ENCODE(val); continue; }
++                uint32_t src = pos + (uint32_t)(val >> 32) * 8, left = cnt;
++                while (left) {
++                    uint32_t n = left < PBLK ? left : PBLK;
++                    mram_read((__mram_ptr void const *)src, pb, n * 8);
++                    for (uint32_t k = 0; k < n; k++) ENCODE(pb[k]);
++                    src += n * 8; left -= n;
++                }
++                continue;
++            }
++
 +            if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, of); out += of; of = 0; }
 +            ob[of >> 3] = ((uint64_t)cnt << 32) | (q0 + j);
 +            of += 8;
@@ -217,6 +289,12 @@ index 0000000..c1c3de9
 +            }
 +        }
 +    }
++    if (mode) {  // pad the byte stream to the 8 B MRAM write granularity with zeros. Done with fixed-offset stores
++        // and an add/and, because computed pads (a byte loop or a variable 64-bit shift mask) mis-execute under
++        // uPIMulator with the SDK 2023.1 compiler. ob has 8 spare bytes past OBUF for this.
++        obb[of] = 0; obb[of + 1] = 0; obb[of + 2] = 0; obb[of + 3] = 0; obb[of + 4] = 0; obb[of + 5] = 0; obb[of + 6] = 0;
++        of = (of + 7) & ~7u;
++    }
 +    if (of) { mram_write(ob, (__mram_ptr void *)out, of); out += of; }
 +
 +    DPU_RESULTS[t].lookups = lookups;
@@ -228,10 +306,10 @@ index 0000000..c1c3de9
 +}
 diff --git a/golang/uPIMulator/benchmark/SEED/support/common.h b/golang/uPIMulator/benchmark/SEED/support/common.h
 new file mode 100644
-index 0000000..0202235
+index 0000000..7c663c5
 --- /dev/null
 +++ b/golang/uPIMulator/benchmark/SEED/support/common.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,37 @@
 +#ifndef _SEED_COMMON_H_
 +#define _SEED_COMMON_H_
 +// CMSC818J: minimap2 seed lookup + position gather on one DPU (bucket-partitioned index).
@@ -242,7 +320,8 @@ index 0000000..0202235
 +//   [pos_off] positions array, u64 each (minimap2 format: ref_id << 32 | pos << 1 | strand)
 +//   [qry_off] queries: n_queries x u64 minimizer (minimap2 mm128_t.x >> 8)
 +//   [out_off] output, one contiguous slab per tasklet at DPU_OUT_OFFSETS[t] (host-computed):
-+//             per query: u64 header = (kept_count << 32) | query_index, then kept_count x u64 positions
++//             per query: u64 header = (kept_count << 32) | query_index, then kept_count positions
++//             (mode 0: u64 each; modes 1-2: byte stream, header as 8 LE bytes, tasklet stream zero-padded to 8 B)
 +// Work split: query blocks of QBLK, block i -> tasklet i % NR_TASKLETS (static, host can size slabs).
 +
 +#define QBLK 32      // queries per DMA (256 B)
@@ -255,7 +334,7 @@ index 0000000..0202235
 +    uint32_t tbl_off;
 +    uint32_t pos_off;
 +    uint32_t qry_off;
-+    uint32_t kernel;
++    uint32_t kernel;    // position encoding as passed by the host (the kernel uses compile-time SEED_MODE)
 +    uint32_t shift;     // 32 - log2(table slots)
 +} dpu_arguments_t;
 +
@@ -395,10 +474,10 @@ index 0b26695..b0363b3 100644
  		assemblable.Init(command_line_parser)
 diff --git a/golang/uPIMulator/src/assembler/prim/seed.go b/golang/uPIMulator/src/assembler/prim/seed.go
 new file mode 100644
-index 0000000..4db501a
+index 0000000..a6578f1
 --- /dev/null
 +++ b/golang/uPIMulator/src/assembler/prim/seed.go
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,256 @@
 +package prim
 +
 +// CMSC818J: minimap2 seed lookup + position gather on one DPU (benchmark/SEED).
@@ -432,6 +511,7 @@ index 0000000..4db501a
 +	n_queries uint32
 +	tbl_mask  uint32
 +	shift     uint32
++	mode      uint32 // position encoding: 0 raw u64, 1 packed 5 B, 2 delta + LEB128, 3 split packed, 4 = 2 (fast DPU code)
 +	max_occ   uint32
 +	tbl_off   uint32
 +	pos_off   uint32
@@ -478,6 +558,11 @@ index 0000000..4db501a
 +		panic(errors.New("SEED input sizes do not match meta.txt"))
 +	}
 +	this.tbl_mask = n_slots - 1
++	if m := os.Getenv("UPIM_SEED_MODE"); m != "" {
++		if _, err := fmt.Sscan(m, &this.mode); err != nil || this.mode > 4 {
++			panic(errors.New("UPIM_SEED_MODE must be 0-4"))
++		}
++	}
 +	this.shift = 32 - uint32(bits.TrailingZeros32(n_slots))
 +	this.tbl_off = 0
 +	this.pos_off = uint32(len(tbl))
@@ -491,6 +576,31 @@ index 0000000..4db501a
 +	this.res = make([][5]uint64, T)
 +	put := func(t int, v uint64) {
 +		this.out[t] = binary.LittleEndian.AppendUint64(this.out[t], v)
++	}
++	var prev uint64
++	enc := func(t int, y uint64) { // one position, same encoding as dpu/task.c
++		switch this.mode {
++		case 0:
++			put(t, y)
++		case 1:
++			for k := 0; k < 5; k++ {
++				this.out[t] = append(this.out[t], byte(y>>(8*k)))
++			}
++		case 2, 4: // mode 4 is a faster DPU implementation of the same bytes
++			v := y - prev
++			prev = y
++			for {
++				b := byte(v & 0x7f)
++				v >>= 7
++				if v != 0 {
++					b |= 0x80
++				}
++				this.out[t] = append(this.out[t], b)
++				if v == 0 {
++					break
++				}
++			}
++		}
 +	}
 +	for t := 0; t < T; t++ {
 +		for q0 := uint32(t * seedQblk); q0 < this.n_queries; q0 += uint32(T * seedQblk) {
@@ -533,18 +643,38 @@ index 0000000..4db501a
 +				}
 +				this.res[t][4] += uint64(cnt)
 +				put(t, uint64(cnt)<<32|uint64(q0+j))
++				prev = 0
 +				if cnt == 0 {
 +					continue
 +				}
++				var lst []uint64
 +				if single {
-+					put(t, val)
++					lst = []uint64{val}
 +				} else {
 +					off := int(val >> 32)
 +					for k := 0; k < int(cnt); k++ {
-+						put(t, le64(pos, off+k))
++						lst = append(lst, le64(pos, off+k))
++					}
++				}
++				if this.mode == 3 { // split packing: u32 low words, then high bytes, list padded to 4 B
++					for _, y := range lst {
++						this.out[t] = binary.LittleEndian.AppendUint32(this.out[t], uint32(y))
++					}
++					for _, y := range lst {
++						this.out[t] = append(this.out[t], byte(y>>32))
++					}
++					for len(this.out[t])%4 != 0 {
++						this.out[t] = append(this.out[t], 0)
++					}
++				} else {
++					for _, y := range lst {
++						enc(t, y)
 +					}
 +				}
 +			}
++		}
++		for this.mode != 0 && len(this.out[t])%8 != 0 {
++			this.out[t] = append(this.out[t], 0)
 +		}
 +		this.res[t][3] = uint64(len(this.out[t]))
 +	}
@@ -570,7 +700,7 @@ index 0000000..4db501a
 +
 +func (this *Seed) InputDpuHost(execution int, dpu_id int) map[string]*encoding.ByteStream {
 +	var a []byte
-+	for _, v := range []uint32{this.n_queries, this.tbl_mask, this.max_occ, this.tbl_off, this.pos_off, this.qry_off, 0, this.shift} {
++	for _, v := range []uint32{this.n_queries, this.tbl_mask, this.max_occ, this.tbl_off, this.pos_off, this.qry_off, this.mode, this.shift} {
 +		a = binary.LittleEndian.AppendUint32(a, v)
 +	}
 +	var o []byte
@@ -665,3 +795,40 @@ index f14b65a..e774ecb 100644
  	command := exec.Command(
  		"docker",
  		"run",
+diff --git a/golang/uPIMulator/src/simulator/host/channel_transfer_read_job.go b/golang/uPIMulator/src/simulator/host/channel_transfer_read_job.go
+index 9b9c214..fceddff 100644
+--- a/golang/uPIMulator/src/simulator/host/channel_transfer_read_job.go
++++ b/golang/uPIMulator/src/simulator/host/channel_transfer_read_job.go
+@@ -2,6 +2,9 @@ package host
+ 
+ import (
+ 	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
+ 	"uPIMulator/src/abi/encoding"
+ 	"uPIMulator/src/simulator/channel"
+ )
+@@ -65,8 +68,20 @@ func (this *ChannelTransferReadJob) CompareByteStreams(
+ 
+ 		for j := int64(0); j < byte_stream_1.Size(); j++ {
+ 			if byte_stream_1.Get(int(j)) != byte_stream_2.Get(int(j)) {
+-				err := errors.New("bytes are different")
+-				panic(err)
++				// CMSC818J: report where the simulated output first differs and dump both streams
++				if dir := os.Getenv("UPIM_DUMP_DIR"); dir != "" {
++					dump := func(name string, b *encoding.ByteStream) {
++						buf := make([]byte, b.Size())
++						for k := range buf {
++							buf[k] = b.Get(k)
++						}
++						os.WriteFile(filepath.Join(dir, name), buf, 0644)
++					}
++					dump(fmt.Sprintf("expected_%d.bin", i), byte_stream_1)
++					dump(fmt.Sprintf("simulated_%d.bin", i), byte_stream_2)
++				}
++				panic(fmt.Errorf("bytes are different: stream %d (size %d) first differs at byte %d: expected %d, simulated %d",
++					i, byte_stream_1.Size(), j, byte_stream_1.Get(int(j)), byte_stream_2.Get(int(j))))
+ 			}
+ 		}
+ 	}

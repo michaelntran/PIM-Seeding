@@ -1,0 +1,2 @@
+preset	dpu	n_dpus	buckets	entries	singletons	slots	load	positions	queries	found	kept	hits	probes_per_lookup	mid_occ	mram_bytes
+map-hifi	2341	2560	6	78850	72675	131072	0.602	49357	5928	5691	4518	21722	1.709	136	2760632

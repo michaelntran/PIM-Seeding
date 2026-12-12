@@ -4,7 +4,9 @@
   fig12_upim_vs_model  left: simulated cycles vs the analytical model's optimistic-pessimistic range, per DPU
                        right: where the simulated DPU's cycles go (uPIMulator thread-scheduler breakdown)
   fig13_upim_tasklets  cycles vs tasklet count for the busiest DPU of each preset (if sweep results exist)
-Usage: plot_upim.py results/seed_sim_8880266 [results/seed_sim_<sweep jobs> ...]
+  fig14_upim_fit_encodings  (a) fit from the first 6 DPUs vs 30 held-out simulated DPUs; (b) DPU-side position encodings:
+                       kernel vs DPU->CPU transfer time for the full system at the measured 11.5 GB/s (from pim_model.csv)
+Usage: plot_upim.py <uPIMulator run dirs ...>   (raw-mode, sweep, held-out and encoding runs; see model/upim_runs.py)
 """
 import os, sys, glob, re
 import numpy as np
@@ -18,25 +20,11 @@ from matplotlib.patches import Patch
 sys.path.insert(0, os.path.dirname(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "model"))
 from plot_prelim import PRESETS, PLABEL, INK, INK2, save
 from pim_model import dpu_cycles, N_DPU, F_DPU
+from upim_runs import load, fit, ORIG_DPUS
 
 OUT = os.path.join(os.path.dirname(__file__), "out")
 PCOLOR = {"sr": "#257de0", "map-hifi": "#f47230", "map-ont": "#00b894"}
 BUCKETS = "results/buckets_8658073"
-
-
-def load(dirs):
-    rows = []
-    for d0 in dirs:
-        for d in sorted(glob.glob(os.path.join(d0, "*_t*"))):
-            if not os.path.exists(f"{d}/log.txt"):
-                continue
-            st = pd.read_csv(f"{d}/stats.txt", sep="\t").iloc[0]
-            lg = dict(l.strip().split(": ") for l in open(f"{d}/log.txt") if ": " in l)
-            g = lambda k: float(next((v for kk, v in lg.items() if kk.endswith(k)), 0))  # absent counter = 0
-            rows.append(dict(preset=st.preset, dpu=int(st.dpu), tasklets=int(re.search(r"_t(\d+)$", d).group(1)),
-                             lookups=st.queries, hits=st.hits, cycles=g("_logic_cycle"), instr=g("_num_instructions"),
-                             run=g("_breakdown_run"), dma=g("_breakdown_dma"), etc=g("_breakdown_etc"), bp=g("_backpressure")))
-    return pd.DataFrame(rows).drop_duplicates(["preset", "dpu", "tasklets"])
 
 
 def model_range(s):
@@ -52,7 +40,7 @@ def model_range(s):
 
 
 def fig12(s):
-    s = s[s.tasklets == 16].copy()
+    s = s[(s.tasklets == 16) & (s["mode"] == 0) & s.dpu.isin(ORIG_DPUS)].copy()
     rng = model_range(s)
     s["kind"] = np.where(s.groupby("preset").cycles.transform("max") == s.cycles, "busiest", "typical")
     s["order"] = s.preset.map({p: i for i, p in enumerate(PRESETS)}) * 2 + (s.kind == "busiest")
@@ -77,7 +65,7 @@ def fig12(s):
     a1.text(0, -0.3, "Short-read model range assumes minimap2's rescued high-occurrence hits (2.7–2.9× more positions than the "
             "kernel returns), so it is not directly comparable.", transform=a1.transAxes, fontsize=6.8, color=INK2)
     # breakdown: run (issuing), dma wait, scheduler/revolver wait; backpressure shown as IPC loss inside run share
-    parts = [("run", "issuing instructions", "#257de0"), ("dma", "waiting on MRAM DMA", "#00b894"),
+    parts = [("run_cyc", "issuing instructions", "#257de0"), ("dma", "waiting on MRAM DMA", "#00b894"),
              ("etc", "scheduler (revolver) stall", "#b4b4b4")]
     left = np.zeros(len(s))
     for k, lab, c in parts:
@@ -97,10 +85,10 @@ def fig12(s):
 
 
 def fig13(s):
-    s = s.copy()
+    s = s[s["mode"] == 0].copy()
     if s.tasklets.nunique() < 3:
         print("no tasklet sweep yet; skipping fig13"); return
-    busiest = s[s.tasklets == 16].sort_values("cycles").groupby("preset").tail(1)[["preset", "dpu"]]
+    busiest = s[(s.tasklets == 16) & s.dpu.isin(ORIG_DPUS)].sort_values("cycles").groupby("preset").tail(1)[["preset", "dpu"]]
     s = s.merge(busiest)
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(10, 3.8))
     for p, g in s.groupby("preset"):
@@ -121,8 +109,68 @@ def fig13(s):
     print(s.sort_values(["preset", "tasklets"])[["preset", "dpu", "tasklets", "cycles", "instr"]].assign(
         ms=lambda x: x.cycles / F_DPU * 1e3, ipc=lambda x: x.instr / x.cycles).round(3).to_string(index=False))
 
+ENC_LABEL = [("sim", "raw 8 B"), ("sim_pack5", "packed 5 B\n(byte stores)"), ("sim_split5", "split-packed\n≈5 B"),
+             ("sim_varint", "delta+varint\n(64-bit)"), ("sim_varint_fast", "delta+varint\n(32-bit path)")]
+
+
+def fig14(s):
+    s = s[(s.tasklets == 16) & (s["mode"] == 0)].copy()
+    held = ~s.dpu.isin(ORIG_DPUS)
+    if held.sum() == 0:
+        print("no held-out runs; skipping fig14"); return
+    a, b, _, _ = fit(s[~held], by_preset=False)["*"]
+    s["pred"] = a * s.lookups + b * s.hits
+    err = (s.pred / s.cycles - 1)[held]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12.5, 4.6), gridspec_kw=dict(width_ratios=[1, 1.25], wspace=0.55))
+    for p in PRESETS:
+        for h, mk in ((False, "s"), (True, "o")):
+            g = s[(s.preset == p) & (held == h)]
+            a1.scatter(g.cycles / F_DPU * 1e3, g.pred / F_DPU * 1e3, marker=mk, s=40 if h else 60, color=PCOLOR[p],
+                       edgecolor="white", linewidth=1, zorder=3, label=f"{PLABEL[p].split(' (')[0]}" if h else None)
+    lim = [0, s[["cycles", "pred"]].max().max() / F_DPU * 1e3 * 1.08]
+    a1.plot(lim, lim, color=INK2, lw=1); a1.set_xlim(lim); a1.set_ylim(lim)
+    a1.set_xlabel("uPIMulator kernel time (ms)"); a1.set_ylabel("predicted by fit (ms)")
+    a1.set_title("(a) Fit from 6 DPUs vs 30 held-out DPUs", loc="left", color=INK, fontsize=10)
+    a1.text(0.03, 0.97, f"cycles = {a:.0f}·lookups + {b:.1f}·positions\nheld-out: mean |error| {100 * err.abs().mean():.1f}%, "
+            f"max {100 * err.abs().max():.0f}%\n(squares: the 6 fitting DPUs)\nmodel uses per-read-type fits on all 12 per type",
+            transform=a1.transAxes, va="top", fontsize=7.5, color=INK)
+    a1.legend(fontsize=7.5, loc="lower right")
+    # (b) encodings: full system, real reads, measured 40-rank bandwidth; horizontal bars, long-read presets
+    m = pd.read_csv(os.path.join(OUT, "pim_model.csv"))
+    m = m[(m.set == "real") & (m["assign"] == "rr") & (m.xfer == "measured")]
+    y, ticks, labs = 0, [], []
+    for p in ("map-hifi", "map-ont"):
+        for c, lab in ENC_LABEL:
+            r = m[(m.preset == p) & (m.dpu_case == c)]
+            if r.empty: continue
+            r = r.iloc[0]; cpu = r.t_cpu_offloaded_ms
+            k, t = r.dpu_max_ms / cpu, (r.t_d2h_ms + r.t_h2d_ms) / cpu
+            a2.barh(y, k, 0.75, color="#f47230", edgecolor="white", linewidth=0.8)
+            a2.barh(y, t, 0.75, left=k, color="#00b894", edgecolor="white", linewidth=0.8)
+            a2.text(k + t + 0.015, y, f"{r.seed_speedup:.2f}×", va="center", fontsize=7.5, color=INK,
+                    weight="bold" if c == "sim" else None)
+            ticks.append(y); labs.append(lab.replace("\n", " ")); y -= 1
+        a2.text(1.18, y + len(ENC_LABEL) / 2 + 0.5, PLABEL[p].split(" (")[0], ha="right", va="center",
+                fontsize=10, color=PCOLOR[p], weight="bold")
+        y -= 0.6
+    a2.set_yticks(ticks, labs, fontsize=7.5)
+    a2.axvline(1, color=INK, lw=1)
+    a2.set_xlim(0, 1.2); a2.set_xlabel("PIM seeding time ÷ CPU time offloaded  (< 1: PIM faster)")
+    a2.grid(axis="y", visible=False)
+    a2.legend(handles=[Patch(color="#f47230", label="DPU kernel incl. encoding (slowest DPU)"),
+                       Patch(color="#00b894", label="host transfers at 11.5 GB/s (measured 40-rank)")],
+              fontsize=7.5, loc="upper center", bbox_to_anchor=(0.45, -0.14), ncol=2)
+    a2.set_title("(b) Compressing positions on the DPU (full system; numbers = seeding speedup)", loc="left", color=INK, fontsize=10)
+    srr = m[(m.preset == "sr") & m.dpu_case.isin([c for c, _ in ENC_LABEL])].seed_speedup
+    a2.text(0, -0.3, f"Short reads lose with every encoding ({srr.min():.2f}–{srr.max():.2f}×).", transform=a2.transAxes,
+            fontsize=7.5, color=INK2)
+    fig.suptitle("uPIMulator: kernel-model validation and the cost of DPU-side position compression (real HG002 reads)",
+                 x=0.01, y=1.02, ha="left", color=INK)
+    save(fig, OUT, "fig14_upim_fit_encodings")
+    print(f"held-out fit error: mean {100 * err.abs().mean():.1f}% max {100 * err.abs().max():.1f}% bias {100 * err.mean():+.1f}%")
+
 
 if __name__ == "__main__":
     s = load(sys.argv[1:] or ["results/seed_sim_8880266"])
     s.to_csv(os.path.join(OUT, "upim_runs.csv"), index=False)
-    fig12(s); fig13(s)
+    fig12(s); fig13(s); fig14(s)

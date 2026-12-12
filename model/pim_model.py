@@ -16,7 +16,8 @@ PIM kernel modeled (bucket-partitioned index, one DPU owns ~6.4 of the 16,384 mi
   DMAs the position list (n x 8 B, <=2 KB per DMA) and streams hits back (8 B each) plus a 4 B count per lookup;
   host builds anchors from returned positions and runs the (unchanged) radix sort / heap merge, chaining, alignment.
 """
-import argparse, glob, math, os, re
+import argparse, glob, math, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import pandas as pd
 
@@ -36,16 +37,40 @@ PROBES = {"opt": 1.2, "pess": 2.0}             # khash probes per lookup (load f
 # transfers as measured by UPMEM Unleashed (arXiv 2510.15927, Fig. 11: 40 ranks, DPU->CPU ~11-12, CPU->DPU ~23-25 GB/s);
 # and the idealized linear scaling of the per-rank rate to all 40 ranks.
 XFER = {"serial": (H2D_RANK, D2H_RANK), "measured": (24e9, 11.5e9), "parallel": (40 * H2D_RANK, 40 * D2H_RANK)}
-SIM_FIT = "results/seed_sim_8880266/summary.csv"
+# uPIMulator runs (slurm/13_seed_sim.sbatch): 6 original + 30 held-out DPUs (mode 0), and the two encodings
+SIM_RUNS = ["results/seed_sim_8880266", "results/seed_sim_8881576", "results/seed_sim_enc"]
+POS_BYTES = "results/position_bytes.csv"     # model/position_bytes.py over all exported DPUs
+# case -> (kernel mode, bytes-per-position column of POS_BYTES). Modes 1/2 are byte-at-a-time encoders; 3/4 are the
+# optimized ones (split u32 + high-byte packing; LEB128 in 32-bit arithmetic), same or near-same bytes, fewer cycles.
+ENC = {"sim": (0, "raw"), "sim_pack5": (1, "pack5"), "sim_varint": (2, "varint"),
+       "sim_split5": (3, "split5"), "sim_varint_fast": (4, "varint")}
 
 
-def fit_sim(path):
-    """uPIMulator-calibrated DPU cost: cycles = a * lookups + b * positions returned (least squares over the
-    simulated DPUs, 16 tasklets). Returns (a, b, max relative error)."""
-    s = pd.read_csv(path)
-    A, y = s[["lookups", "hits"]].values.astype(float), s["cycles"].values
-    coef = np.linalg.lstsq(A, y, rcond=None)[0]
-    return coef[0], coef[1], float(np.abs(A @ coef / y - 1).max())
+def sim_params(run_dirs, pos_bytes):
+    """Per preset: DPU cycles = a * lookups + b_mode * positions, and DPU->CPU bytes per position, for each encoding.
+    a, b_0: least squares over all 16-tasklet raw-mode runs of that preset. b_mode = b_0 + extra cycles per position,
+    measured on DPUs simulated in both raw and that mode. Bytes per position: hits-weighted mean over exported DPUs."""
+    from upim_runs import load, fit
+    s = load([d for d in run_dirs if os.path.isdir(d)])
+    s = s[(s.tasklets == 16) & (s.compiler == "lanhin")]
+    base = fit(s[s["mode"] == 0])
+    pb = pd.read_csv(pos_bytes) if pos_bytes and os.path.exists(pos_bytes) else None
+    out = {}
+    for p, (a, b0, err, n) in base.items():
+        print(f"sim {p}: cycles = {a:.1f} x lookups + {b0:.2f} x positions  (raw; {n} DPUs, mean |err| {err:.1%})")
+        for case, (mode, col) in ENC.items():
+            if mode == 0:
+                b, nbytes = b0, 8.0
+            else:
+                r = s[(s.preset == p) & (s["mode"] == mode)].merge(
+                    s[(s.preset == p) & (s["mode"] == 0)][["dpu", "cycles"]], on="dpu", suffixes=("", "_raw"))
+                if r.empty or pb is None:
+                    continue
+                b = b0 + ((r.cycles - r.cycles_raw).sum() / r.hits.sum())
+                g = pb[pb.preset == p]; nbytes = float((g[col] * g.hits).sum() / g.hits.sum())
+                print(f"    {case}: +{b - b0:.2f} cycles/position, {nbytes:.2f} B/position")
+            out[(p, case)] = (a, b, nbytes)
+    return out
 
 
 def dpu_cycles(b, case):
@@ -81,14 +106,10 @@ def cpu_times(stage_dirs):
     return d.pivot_table(index=["set", "preset"], columns="stage", values="value", aggfunc="first")
 
 
-def model(bdir, stage_dirs, threads=32, smx=274.0, sim_fit=SIM_FIT):
+def model(bdir, stage_dirs, threads=32, smx=274.0, sim_runs=SIM_RUNS, pos_bytes=POS_BYTES):
     cpu = cpu_times(stage_dirs)
     rows, per_dpu = [], {}
-    cases = ["opt", "pess"]
-    if sim_fit and os.path.exists(sim_fit):
-        a_l, a_h, err = fit_sim(sim_fit)
-        print(f"sim case: cycles = {a_l:.1f} x lookups + {a_h:.2f} x positions (max rel. error {err:.0%})")
-        cases.append("sim")
+    sp = sim_params(sim_runs, pos_bytes) if sim_runs else {}
     for f in sorted(glob.glob(os.path.join(bdir, "buckets.*.csv"))):
         s, p = re.match(r".*buckets\.(sim|real)\.(.+)\.csv$", f).groups()
         b = pd.read_csv(f).set_index("bucket")
@@ -98,13 +119,15 @@ def model(bdir, stage_dirs, threads=32, smx=274.0, sim_fit=SIM_FIT):
         t_cpu_off = wall("seed_lookup") + (wall(gather) if gather else 0.0)
         t_total = wall("frag_total")
         h2d_bytes = b["lookups"].sum() * 8
-        d2h_bytes = b["kept_hits"].sum() * 8 + b["lookups"].sum() * 4
+        cases = ["opt", "pess"] + [cs for cs in ENC if (p, cs) in sp]
         for case in cases:
-            if case == "sim":
+            if case in ENC:
+                a_l, a_h, nbytes = sp[(p, case)]
                 cyc = a_l * b["lookups"] + a_h * b["kept_hits"]
                 instr = dma = np.zeros(len(b))
             else:
-                cyc, instr, dma = dpu_cycles(b, case)
+                cyc, instr, dma = dpu_cycles(b, case); nbytes = 8.0
+            d2h_bytes = b["kept_hits"].sum() * nbytes + b["lookups"].sum() * 4
             b["cyc"] = cyc
             for how in ("rr", "lpt"):
                 dpu = np.bincount(assign(b, N_DPU, how), weights=cyc, minlength=N_DPU)
@@ -133,9 +156,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("buckets_dir"); ap.add_argument("stage_dirs", nargs="+")
     ap.add_argument("--out", default="figures/out")
-    ap.add_argument("--sim-fit", default=SIM_FIT, help="uPIMulator summary.csv for the 'sim' DPU case ('' to skip)")
+    ap.add_argument("--sim-runs", nargs="*", default=SIM_RUNS, help="uPIMulator run dirs for the sim cases (none to skip)")
+    ap.add_argument("--pos-bytes", default=POS_BYTES, help="bytes per position per encoding (model/position_bytes.py)")
     a = ap.parse_args()
-    df, per_dpu = model(a.buckets_dir, a.stage_dirs, sim_fit=a.sim_fit)
+    df, per_dpu = model(a.buckets_dir, a.stage_dirs, sim_runs=a.sim_runs, pos_bytes=a.pos_bytes)
     df.to_csv(os.path.join(a.out, "pim_model.csv"), index=False)
     np.save(os.path.join(a.out, "pim_per_dpu.npy"), per_dpu, allow_pickle=True)
     pd.set_option("display.width", 250)

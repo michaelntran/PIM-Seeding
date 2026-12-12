@@ -1,0 +1,29 @@
+CMake Warning (unused-cli):
+  Manually-specified variables were not used by the project:
+
+    NR_DPUS
+
+
+	Command being timed: "/tmp/upim_8881596/root/build/uPIMulator --root_dirpath /tmp/upim_8881596/root --bin_dirpath /tmp/upim_8881596/bin --benchmark SEED --num_channels 1 --num_ranks_per_channel 1 --num_dpus_per_rank 1 --num_tasklets 16 --data_prep_params 0 --num_simulation_threads 8"
+	User time (seconds): 75.07
+	System time (seconds): 17.38
+	Percent of CPU this job got: 62%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:28.85
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 308480
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2760
+	Minor (reclaiming a frame) page faults: 1972727
+	Voluntary context switches: 5134205
+	Involuntary context switches: 21646
+	Swaps: 0
+	File system inputs: 6248
+	File system outputs: 93288
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

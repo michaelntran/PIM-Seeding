@@ -1,0 +1,26 @@
+OPTIONS
+t_rcd  -->  32
+t_rp  -->  32
+write_bandwidth  -->  3
+num_ranks_per_channel  -->  1
+t_cl  -->  32
+t_bl  -->  8
+read_bandwidth  -->  1
+num_simulation_threads  -->  8
+data_prep_params  -->  0
+num_pipeline_stages  -->  14
+t_ras  -->  78
+verbose  -->  0
+benchmark  -->  SEED
+num_channels  -->  1
+root_dirpath  -->  /tmp/upim_8881901/root
+bin_dirpath  -->  /tmp/upim_8881901/bin
+log_dirpath  -->  /home/via/uPIMulator/golang/log
+logic_frequency  -->  350
+wordline_size  -->  1024
+num_dpus_per_rank  -->  1
+num_tasklets  -->  16
+memory_frequency  -->  2400
+num_revolver_scheduling_cycles  -->  11
+min_access_granularity  -->  8
+

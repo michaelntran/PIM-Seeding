@@ -79,6 +79,9 @@ Status as of 2026-11-30. Raw outputs are in `results/<job>/`, figures in `figure
 | E10 | 8658073 | Per-bucket lookup/hit counts for the PIM model (separate counting build, timing not used) | 16 threads, sim + real |
 | E11 | 8880266 | uPIMulator: SEED kernel on the busiest + typical DPU per preset, full real-read workload | 1 DPU, 16 tasklets, real |
 | E12 | 8880347–51 | uPIMulator tasklet sweep (1, 4, 8, 11, 24) on the busiest DPU per preset | 1 DPU, real |
+| E13 | 8881576 | uPIMulator on 30 held-out random DPUs (fit validation) | 1 DPU, 16 tasklets, real |
+| E14 | 8881438 | SDK 2024.2.0 compiler cross-check (fails to build uPIMulator's runtime) | — |
+| E15 | 8881882–85 | Four DPU-side position encodings on the six original DPUs | 1 DPU, 16 tasklets, real |
 | E9 | 8651574 | PAF identity on the full simulated read sets with the new timers: **identical** for all presets | 32 threads |
 
 The simulated-read part of job 8650709 failed because of a path bug in the job script (`datasr_1.fq`). Its identity check compared two empty outputs, so that file is renamed `checks_INVALID_sim_paths_broken.csv`. The simulated runs were redone in 8651574, and the check now rejects empty output.
@@ -195,7 +198,7 @@ There is no PIM kernel yet. Instead, `model/pim_model.py` combines measured work
   - The 32-thread CPU time is summed thread time ÷ 32.
   - The uPIMulator kernel (section 5) is meant to validate this model.
 
-## 4c. Cycle-level simulation of the PIM kernel (E11–E12, uPIMulator)
+## 4c. Cycle-level simulation of the PIM kernel (E11–E15, uPIMulator)
 
 **Toolchain.** uPIMulator (VIA-Research, commit 870d916, Go version) simulates one UPMEM DPU cycle by cycle and checks every output byte against a reference.
 - Its own Docker setup no longer works: it downloads the UPMEM SDK from `sdk-releases.upmem.com`, which no longer serves it, and its prebuilt images were never published.
@@ -222,18 +225,18 @@ There is no PIM kernel yet. Instead, `model/pim_model.py` combines measured work
 - **The model's range held** for all four HiFi and ONT DPUs (fig 12).
 - **About 100–130 instructions per lookup**, close to the pessimistic guess of 120.
 - **IPC is 0.4–0.6, not the ~1 the model assumed.** HiFi DPUs are compute-bound; ONT and short-read DPUs spend 20–88% of cycles waiting on MRAM DMA.
-- **Fit:** cycles ≈ 129.8 × lookups + 9.99 × positions (all six within ±17%). It is the `sim` DPU case in `model/pim_model.py`, applied to every DPU's real per-bucket counts.
+- **Fit:** cycles ≈ 129.8 × lookups + 9.99 × positions (all six within ±17%). E13 tests it on 30 held-out DPUs. The model now uses per-read-type fits over all 12 simulated DPUs of each type (`sim` case in `model/pim_model.py`), applied to every DPU's real per-bucket counts.
 - **Short-read caveat.** The kernel drops lists longer than `mid_occ` (1,000). minimap2 also rescues some lists of up to 4,095 positions, depending on their context within the read, which a single DPU cannot see. So the busiest short-read DPU returns 435K positions where minimap2 kept 1.26M. The full-system model uses minimap2's real counts, which is conservative.
 
-**Full system** (2,560 DPUs; figs 9–11 now use the `sim` case). A third transfer case, **measured**, uses 11.5 GB/s DPU→CPU and 24 GB/s CPU→DPU, from UPMEM Unleashed's (arXiv 2510.15927, Fig. 11) 40-rank measurements.
+**Full system** (2,560 DPUs; figs 9–11 use the `sim` case with per-read-type fits from E13). A third transfer case, **measured**, uses 11.5 GB/s DPU→CPU and 24 GB/s CPU→DPU, from UPMEM Unleashed's (arXiv 2510.15927, Fig. 11) 40-rank measurements.
 
 | Real reads | Kernel (slowest DPU) | Seeding speedup at 1 rank / measured / ideal ×40 | SMX only | SMX + PIM, measured | SMX + PIM, ideal |
 |---|---|---|---|---|---|
-| HiFi | 10.1 ms | 1.08 / **2.47** / 12.1× | 3.03× | **3.33×** | 3.52× |
-| ONT | 23.9 ms | 0.51 / **1.22** / 11.2× | 1.73× | **1.81×** | 2.23× |
-| sr | 38.0 ms | 0.11 / **0.24** / 1.37× | 1.30× | **1.09×** | 1.32× |
+| HiFi | 11.8 ms | 1.06 / **2.41** / 10.7× | 3.03× | **3.33×** | 3.52× |
+| ONT | 25.5 ms | 0.51 / **1.22** / 10.8× | 1.73× | **1.81×** | 2.23× |
+| sr | 40.8 ms | 0.11 / **0.24** / 1.30× | 1.30× | **1.09×** | 1.32× |
 
-The conclusion from section 4b stands with a simulated kernel: DPU compute is 10–38 ms against 74–568 ms of CPU time, and the DPU→CPU transfer of positions decides the outcome. With 2 B delta-coded positions at the measured bandwidth, seeding speedup reaches 5.2× for HiFi and 3.8× for ONT.
+The conclusion from section 4b stands with a simulated kernel: DPU compute is 12–41 ms against 74–568 ms of CPU time, and the DPU→CPU transfer of positions decides the outcome. (An earlier version of fig 11 assumed 2 B delta-coded positions, free on the DPU, giving 5.2× for HiFi and 3.8× for ONT. E15 shows both assumptions are wrong.)
 
 **E12: tasklet sweep** (jobs 8880347–51; 1, 4, 8, 11, 16, 24 tasklets on the busiest DPU per read type; fig 13). All runs pass the output check, including 24 tasklets, so WRAM fits.
 
@@ -248,7 +251,65 @@ The conclusion from section 4b stands with a simulated kernel: DPU compute is 10
 - **sr plateaus by 4 tasklets.** Its busiest DPU spends its time copying 435K positions (about 7 MB in and out of MRAM), so it is limited by the DPU's MRAM bandwidth rather than latency. More threads cannot help; only returning fewer positions would.
 - **16 tasklets, as used for the model, is within 5% of the best for all three.**
 
-Regenerate: `.venv/bin/python model/pim_model.py results/buckets_8658073 results/split_scale_8650709 results/split_scale_8651574 && .venv/bin/python figures/plot_pim_model.py && .venv/bin/python figures/plot_pim_bw.py && .venv/bin/python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51}`
+**E13: kernel-fit validation on held-out DPUs** (job 8881576; 10 random DPUs per read type, seed 818, full real workloads, raw mode, 16 tasklets; fig 14a). All 30 pass the output check.
+- The six-DPU fit predicts the 30 held-out DPUs with **5.9% mean error** (max 19.5%, bias −2.6%). ONT is 1.7% mean error, sr 4.2%, HiFi 11.8% (underpredicted).
+- The HiFi typical DPUs probe more (1.7–2.3 probes per lookup against 1.2 in the fit set), so one global per-lookup cost does not fit them.
+- **Per-read-type fits over all 12 DPUs of each type** have 1.3–2.9% mean error:
+
+  | | Cycles per lookup | Cycles per position |
+  |---|---|---|
+  | HiFi | 159.7 | 8.2 |
+  | ONT | 100.1 | 11.4 |
+  | sr | 96.2 | 10.9 |
+
+  These are what the model uses.
+- A mode-0 control rerun of HiFi DPU 2326 reproduced the instruction count exactly (2,490,253). Cycles differed by 0.1%, which is uPIMulator's run-to-run variation.
+
+**E14: second compiler (cross-check), not possible.** The SDK 2024.2.0 compiler (Docker image `mcianciara/upmem:rocky9.2`) cannot build uPIMulator's bundled 2023-era runtime (`use of undeclared identifier 'NR_THREADS'` and similar). The toolchain is effectively pinned to a 2023.x compiler, which matches the 2023.2.0 that uPIMulator was validated with.
+
+**E15: compressing positions on the DPU** (jobs 8881882–85; four encodings on the six original DPUs; `model/position_bytes.py` over all 36 exported DPUs; figs 10, 11, 14b). All 24 runs pass the byte-exact output check.
+- **Measured size.** Lists are sorted, but a minimizer's few occurrences are spread across the 3.1 Gb genome. The median gap between consecutive positions is 30–110 M for HiFi and ONT, and only 2–8% of gaps fit in 16 bits. The information-theoretic floor for about 20 positions over 3.1 Gb is about 3.7 B each. So **2 B per position is not achievable**.
+
+  | Bytes per position (hits-weighted, 12 DPUs per read type) | Raw | Packed (40 bits) | Split-packed | Delta + LEB128 varint |
+  |---|---|---|---|---|
+  | HiFi | 8 | 5 | 5.56 | 4.41 |
+  | ONT | 8 | 5 | 5.06 | 4.19 |
+  | sr | 8 | 5 | 5.07 | 3.15 |
+
+- **Encoders simulated** (compile-time `SEED_MODE`; mode 0 compiles to the original kernel):
+  - mode 1: packed, byte stores;
+  - mode 2: delta + varint in 64-bit arithmetic;
+  - mode 3: split packing: u32 low words, then high bytes, padded to 4 B per list;
+  - mode 4: delta + varint with a 32-bit fast path.
+- **Extra DPU cycles per returned position** (raw costs 8–11):
+
+  | | Mode 1 | Mode 2 | Mode 3 | Mode 4 |
+  |---|---|---|---|---|
+  | HiFi | +78 | +163 | +61 | +142 |
+  | ONT | +42 | +125 | +33 | +95 |
+  | sr | +32 | +74 | +23 | +55 |
+
+  HiFi looks worst per position because the per-lookup header is written byte by byte and HiFi returns few positions per lookup.
+- **Full system at the measured 11.5 GB/s** (real reads; seeding speedup):
+
+  | | Raw | Split-packed | Fast varint |
+  |---|---|---|---|
+  | HiFi | **2.41×** | 1.79× | 1.20× |
+  | ONT | 1.22× | **1.52×** | 1.27× |
+  | sr | 0.24× | 0.25× | 0.21× |
+
+- **Takeaway.** Encoding moves the bottleneck from the bus back onto the DPU: the slowest DPU's kernel grows from 12–41 ms to 50–240 ms.
+  - Only ONT, with many positions per lookup, gains: split packing takes end-to-end SMX + PIM from 1.81× to 1.89×.
+  - With ideal ×40 transfers, compression makes every read type slower.
+  - These encoders are straightforward; a hand-tuned one might be 2–4× cheaper, which would still leave varint marginal.
+- **uPIMulator quirk.** Padding the output with a byte loop or a variable 64-bit shift mask gave wrong bytes: always 8 pad bytes, and a mask that had no effect. Fixed-offset stores plus `(of + 7) & ~7` work. We patched the simulator's output check to report the first differing byte (`UPIM_DUMP_DIR`) to find this.
+
+Regenerate:
+```
+.venv/bin/python model/pim_model.py results/buckets_8658073 results/split_scale_8650709 results/split_scale_8651574
+.venv/bin/python figures/plot_pim_model.py && .venv/bin/python figures/plot_pim_bw.py
+.venv/bin/python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576 results/seed_sim_enc
+```
 
 ## 5. What is still needed (12/1–12/18)
 1. ~~**PIM toolchain.**~~ Done (section 4c).

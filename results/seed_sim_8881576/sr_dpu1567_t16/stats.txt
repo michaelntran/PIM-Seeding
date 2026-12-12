@@ -1,0 +1,2 @@
+preset	dpu	n_dpus	buckets	entries	singletons	slots	load	positions	queries	found	kept	hits	probes_per_lookup	mid_occ	mram_bytes
+sr	1567	2560	6	138931	132667	262144	0.530	39691	2865	2672	2573	104953	1.669	1000	5397296

@@ -60,23 +60,25 @@ def fig9(df):
 
 def fig10(df):
     c = case(df)
-    d = df[(df["assign"] == "rr") & (df.dpu_case == c)]
-    bars = [("SMX alignment only", None, "#ee7fac"),
-            ("SMX + PIM seeding, 1 rank (4.7 GB/s)", "serial", "#b4b4b4"),
-            ("SMX + PIM seeding, measured 40-rank (11.5 GB/s)", "measured", "#257de0"),
-            ("SMX + PIM seeding, ideal ×40 (190 GB/s)", "parallel", "#00b894")]
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.0), sharey=True)
+    d = df[(df["assign"] == "rr")]
+    bars = [("SMX alignment only", None, c, "#ee7fac"),
+            ("SMX + PIM seeding, 1 rank (4.7 GB/s)", "serial", c, "#b4b4b4"),
+            ("SMX + PIM seeding, measured 40-rank (11.5 GB/s)", "measured", c, "#257de0"),
+            ("  … with split-packed positions (DPU encode cost simulated)", "measured", "sim_split5", "#8fbcf0"),
+            ("SMX + PIM seeding, ideal ×40 (190 GB/s)", "parallel", c, "#00b894")]
+    bars = [b for b in bars if (d.dpu_case == b[2]).any()]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.0), sharey=True)
     for ax, s in zip(axes, ("sim", "real")):
-        x = np.arange(len(PRESETS)); w = 0.2
-        for k, (lab, xf, col) in enumerate(bars):
+        x = np.arange(len(PRESETS)); w = 0.8 / len(bars)
+        for k, (lab, xf, cs, col) in enumerate(bars):
             vals = []
             for p in PRESETS:
-                g = d[(d.set == s) & (d.preset == p)]
+                g = d[(d.set == s) & (d.preset == p) & (d.dpu_case == cs)]
                 vals.append(g.e2e_smx.iloc[0] if xf is None else g[g.xfer == xf].e2e_smx_pim.iloc[0])
-            xs = x + (k - 1.5) * w
+            xs = x + (k - (len(bars) - 1) / 2) * w
             ax.bar(xs, vals, w, color=col, label=lab, edgecolor="white", linewidth=1)
             for xi, v in zip(xs, vals):
-                ax.text(xi, v + 0.05, f"{v:.2f}", ha="center", va="bottom", fontsize=7, color=INK)
+                ax.text(xi, v + 0.05, f"{v:.2f}", ha="center", va="bottom", fontsize=6.5, color=INK, rotation=90)
         ax.axhline(1, color=INK2, lw=1)
         ax.set_xticks(x, [PLABEL[p] for p in PRESETS], fontsize=8.5)
         ax.set_title(f"{SETLABEL[s]} reads", loc="left", color=INK)
