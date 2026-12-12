@@ -3,7 +3,7 @@
 
   fig11_pim_bandwidth   seeding speedup vs DPU->CPU transfer bandwidth, 8/4/2-byte positions, per read type
   table_transfer.{csv,md,png}  positions returned per minimizer, bytes returned per read / per base, break-even bandwidth
-Model: PIM time = CPU->DPU bytes / (B x 6.68/4.74) + slowest-DPU kernel (pessimistic DPU model, round-robin buckets)
+Model: PIM time = CPU->DPU bytes / (B x 6.68/4.74) + slowest-DPU kernel (uPIMulator-calibrated, round-robin buckets)
        + DPU->CPU bytes / B.   Position compression is assumed free on the DPU (not modeled).
 """
 import os, sys
@@ -19,7 +19,7 @@ from plot_prelim import PRESETS, PLABEL, INK, INK2, save
 
 OUT = os.path.join(os.path.dirname(__file__), "out")
 H2D_OVER_D2H = 6.68 / 4.74
-PRIM_D2H, IDEAL_D2H = 4.74, 4.74 * 40
+PRIM_D2H, MEAS_D2H, IDEAL_D2H = 4.74, 11.5, 4.74 * 40   # GB/s: PrIM 1 rank; UPMEM Unleashed 40 ranks; ideal
 # read-set sizes (seqkit stats, slurm/01 and slurm/04): reads, bases
 READS = {("sim", "sr"): (400000, 60.0e6), ("real", "sr"): (400000, 59.2e6),
          ("sim", "map-hifi"): (10298, 154.4e6), ("real", "map-hifi"): (8109, 150.0e6),
@@ -31,7 +31,8 @@ PCOLOR = {"sr": "#257de0", "map-hifi": "#f47230", "map-ont": "#00b894"}
 
 def rows():
     df = pd.read_csv(os.path.join(OUT, "pim_model.csv"))
-    d = df[(df.dpu_case == "pess") & (df["assign"] == "rr") & (df.xfer == "serial")]
+    c = "sim" if (df.dpu_case == "sim").any() else "pess"   # uPIMulator-calibrated kernel when available
+    d = df[(df.dpu_case == c) & (df["assign"] == "rr") & (df.xfer == "serial")]
     return d.set_index(["set", "preset"])
 
 
@@ -68,8 +69,9 @@ def fig11(d):
                 ax.axhline(cap, color=PCOLOR[p], lw=0.8, ls=(0, (1, 3)))
                 ax.text(1.05, cap * 1.08, f"DPU-only limit {cap:.0f}×", fontsize=7.5, color=INK2)
         ax.axhline(1, color=INK, lw=1)
-        for x, lab in ((PRIM_D2H, "PrIM measured\n(1 rank, 4.7 GB/s)"), (IDEAL_D2H, "40 ranks ideal\n(190 GB/s)")):
-            ax.axvline(x, color=INK2, lw=1, ls="--")
+        for x, lab, ls in ((PRIM_D2H, "PrIM\n1 rank\n4.7", "--"), (MEAS_D2H, "Unleashed\n40 ranks\n11.5", "-"),
+                           (IDEAL_D2H, "ideal ×40\n190", "--")):
+            ax.axvline(x, color=INK2, lw=1.2 if ls == "-" else 1, ls=ls)
             ax.text(x * 1.08, 0.055, lab, fontsize=7.5, color=INK2, va="bottom")
         ax.set_xscale("log"); ax.set_yscale("log")
         ax.set_xlim(1, 400); ax.set_ylim(0.05, 60)
@@ -80,7 +82,7 @@ def fig11(d):
     leg = [Line2D([], [], color=INK2, ls=ls, lw=2, label=lab) for _, ls, lab in POS_BYTES]
     leg += [Line2D([], [], color=INK2, lw=2, label="real HG002 reads"), Line2D([], [], color=INK2, lw=2, alpha=0.35, label="simulated reads")]
     fig.legend(handles=leg, ncol=5, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 0.0))
-    fig.suptitle("What it takes for PIM seeding to win: speedup vs host transfer bandwidth (modeled, 2,560 DPUs)",
+    fig.suptitle("What it takes for PIM seeding to win: speedup vs host transfer bandwidth (2,560 DPUs, kernel from uPIMulator)",
                  x=0.01, y=1.03, ha="left", color=INK)
     save(fig, OUT, "fig11_pim_bandwidth")
 

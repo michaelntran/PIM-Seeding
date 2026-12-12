@@ -32,6 +32,20 @@ ALPHA_W = 61.0
 INSTR_LOOKUP = {"opt": 40, "pess": 120}        # hash, probe, compare, bookkeeping per minimizer
 INSTR_HIT = {"opt": 2, "pess": 8}              # per returned position
 PROBES = {"opt": 1.2, "pess": 2.0}             # khash probes per lookup (load factor <= 0.77)
+# Host<->DPU transfer cases (B/s, whole system): one rank at a time at PrIM's per-rank rate; full-system parallel
+# transfers as measured by UPMEM Unleashed (arXiv 2510.15927, Fig. 11: 40 ranks, DPU->CPU ~11-12, CPU->DPU ~23-25 GB/s);
+# and the idealized linear scaling of the per-rank rate to all 40 ranks.
+XFER = {"serial": (H2D_RANK, D2H_RANK), "measured": (24e9, 11.5e9), "parallel": (40 * H2D_RANK, 40 * D2H_RANK)}
+SIM_FIT = "results/seed_sim_8880266/summary.csv"
+
+
+def fit_sim(path):
+    """uPIMulator-calibrated DPU cost: cycles = a * lookups + b * positions returned (least squares over the
+    simulated DPUs, 16 tasklets). Returns (a, b, max relative error)."""
+    s = pd.read_csv(path)
+    A, y = s[["lookups", "hits"]].values.astype(float), s["cycles"].values
+    coef = np.linalg.lstsq(A, y, rcond=None)[0]
+    return coef[0], coef[1], float(np.abs(A @ coef / y - 1).max())
 
 
 def dpu_cycles(b, case):
@@ -67,9 +81,14 @@ def cpu_times(stage_dirs):
     return d.pivot_table(index=["set", "preset"], columns="stage", values="value", aggfunc="first")
 
 
-def model(bdir, stage_dirs, threads=32, smx=274.0):
+def model(bdir, stage_dirs, threads=32, smx=274.0, sim_fit=SIM_FIT):
     cpu = cpu_times(stage_dirs)
     rows, per_dpu = [], {}
+    cases = ["opt", "pess"]
+    if sim_fit and os.path.exists(sim_fit):
+        a_l, a_h, err = fit_sim(sim_fit)
+        print(f"sim case: cycles = {a_l:.1f} x lookups + {a_h:.2f} x positions (max rel. error {err:.0%})")
+        cases.append("sim")
     for f in sorted(glob.glob(os.path.join(bdir, "buckets.*.csv"))):
         s, p = re.match(r".*buckets\.(sim|real)\.(.+)\.csv$", f).groups()
         b = pd.read_csv(f).set_index("bucket")
@@ -80,17 +99,19 @@ def model(bdir, stage_dirs, threads=32, smx=274.0):
         t_total = wall("frag_total")
         h2d_bytes = b["lookups"].sum() * 8
         d2h_bytes = b["kept_hits"].sum() * 8 + b["lookups"].sum() * 4
-        n_rank = N_DPU // DPU_PER_RANK
-        for case in ("opt", "pess"):
-            cyc, instr, dma = dpu_cycles(b, case)
+        for case in cases:
+            if case == "sim":
+                cyc = a_l * b["lookups"] + a_h * b["kept_hits"]
+                instr = dma = np.zeros(len(b))
+            else:
+                cyc, instr, dma = dpu_cycles(b, case)
             b["cyc"] = cyc
             for how in ("rr", "lpt"):
                 dpu = np.bincount(assign(b, N_DPU, how), weights=cyc, minlength=N_DPU)
-                if case == "pess" and how == "rr": per_dpu[(s, p)] = dpu
+                if how == "rr": per_dpu[(s, p, case)] = dpu
                 t_kernel = dpu.max() / F_DPU
-                for xfer in ("serial", "parallel"):
-                    k = n_rank if xfer == "parallel" else 1
-                    t_h2d, t_d2h = h2d_bytes / (H2D_RANK * k), d2h_bytes / (D2H_RANK * k)
+                for xfer, (bw_h2d, bw_d2h) in XFER.items():
+                    t_h2d, t_d2h = h2d_bytes / bw_h2d, d2h_bytes / bw_d2h
                     t_pim = t_h2d + t_kernel + t_d2h
                     new_total = t_total - t_cpu_off + t_pim
                     align = wall("align")
@@ -112,8 +133,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("buckets_dir"); ap.add_argument("stage_dirs", nargs="+")
     ap.add_argument("--out", default="figures/out")
+    ap.add_argument("--sim-fit", default=SIM_FIT, help="uPIMulator summary.csv for the 'sim' DPU case ('' to skip)")
     a = ap.parse_args()
-    df, per_dpu = model(a.buckets_dir, a.stage_dirs)
+    df, per_dpu = model(a.buckets_dir, a.stage_dirs, sim_fit=a.sim_fit)
     df.to_csv(os.path.join(a.out, "pim_model.csv"), index=False)
     np.save(os.path.join(a.out, "pim_per_dpu.npy"), per_dpu, allow_pickle=True)
     pd.set_option("display.width", 250)

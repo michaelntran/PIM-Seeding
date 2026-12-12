@@ -77,6 +77,8 @@ Status as of 2026-11-30. Raw outputs are in `results/<job>/`, figures in `figure
 | E7 | 8650709 (real), 8651574 (sim) | Anchor gather vs sort split, simulated + real reads, 3 repeats | 1 thread, pinned |
 | E8 | 8650709 (real), 8651574 (sim) | Thread sweep, 1/2/4/8/16/32 threads, with HW counters | memory interleaved over all 8 NUMA nodes |
 | E10 | 8658073 | Per-bucket lookup/hit counts for the PIM model (separate counting build, timing not used) | 16 threads, sim + real |
+| E11 | 8880266 | uPIMulator: SEED kernel on the busiest + typical DPU per preset, full real-read workload | 1 DPU, 16 tasklets, real |
+| E12 | 8880347–51 | uPIMulator tasklet sweep (1, 4, 8, 11, 24) on the busiest DPU per preset | 1 DPU, real |
 | E9 | 8651574 | PAF identity on the full simulated read sets with the new timers: **identical** for all presets | 32 threads |
 
 The simulated-read part of job 8650709 failed because of a path bug in the job script (`datasr_1.fq`). Its identity check compared two empty outputs, so that file is renamed `checks_INVALID_sim_paths_broken.csv`. The simulated runs were redone in 8651574, and the check now rejects empty output.
@@ -193,11 +195,63 @@ There is no PIM kernel yet. Instead, `model/pim_model.py` combines measured work
   - The 32-thread CPU time is summed thread time ÷ 32.
   - The uPIMulator kernel (section 5) is meant to validate this model.
 
+## 4c. Cycle-level simulation of the PIM kernel (E11–E12, uPIMulator)
+
+**Toolchain.** uPIMulator (VIA-Research, commit 870d916, Go version) simulates one UPMEM DPU cycle by cycle and checks every output byte against a reference.
+- Its own Docker setup no longer works: it downloads the UPMEM SDK from `sdk-releases.upmem.com`, which no longer serves it, and its prebuilt images were never published.
+- uPIMulator only needs the SDK's compiler (`dpu-upmem-dpurte-clang -S`). We take it from the Docker Hub image `lanhin/upmem:1.1` (SDK 2023.1.0; uPIMulator targets 2023.2.0), unpacked with Apptainer.
+- Our changes are in `pim/upimulator-870d916.patch` (no Docker, plus the SEED benchmark).
+- PrIM's VA benchmark passes on this toolchain.
+
+**Kernel (`benchmark/SEED`).** One DPU holds its share of the bucket-partitioned GRCh38 index (bucket mod 2,560, as in the model).
+- The index is an open-addressing hash table with Fibonacci hashing. Plain bit slicing gave over 3,000 probes per ONT lookup, because minimizer hashes are skewed toward small values.
+- 16 tasklets each DMA blocks of query minimizers, probe the table (one 16 B DMA per probe), and drop lists longer than `mid_occ`. They then DMA each position list straight into a 1 KB WRAM buffer, which is streamed back to MRAM.
+- `pim/export_dpu.c` builds each DPU's input from the real `.mmi` and real HG002 reads, sketched exactly as minimap2 does. Per-DPU lookup counts match the counting build exactly for HiFi and ONT.
+
+**E11 (job 8880266): busiest and typical DPU per read type, 16 tasklets.** All six runs pass uPIMulator's byte-exact output check.
+
+| DPU | Lookups | Positions | Simulated kernel | Model range (opt–pess) | IPC |
+|---|---|---|---|---|---|
+| HiFi busiest (2326) | 24,778 | 21,252 | 11.8 ms | 6.7–17.9 ms | 0.60 |
+| HiFi typical (66) | 5,835 | 19,735 | 3.0 ms | 2.0–4.8 ms | 0.60 |
+| ONT busiest (2442) | 31,011 | 223,626 | 16.0 ms | 13.6–28.5 ms | 0.55 |
+| ONT typical (323) | 11,402 | 212,011 | 10.6 ms | 8.5–14.5 ms | 0.39 |
+| sr busiest (680) | 4,963 | 435,155 | 15.0 ms | (not comparable) | 0.12 |
+| sr typical (1229) | 3,088 | 46,247 | 2.3 ms | (not comparable) | 0.45 |
+
+- **The model's range held** for all four HiFi and ONT DPUs (fig 12).
+- **About 100–130 instructions per lookup**, close to the pessimistic guess of 120.
+- **IPC is 0.4–0.6, not the ~1 the model assumed.** HiFi DPUs are compute-bound; ONT and short-read DPUs spend 20–88% of cycles waiting on MRAM DMA.
+- **Fit:** cycles ≈ 129.8 × lookups + 9.99 × positions (all six within ±17%). It is the `sim` DPU case in `model/pim_model.py`, applied to every DPU's real per-bucket counts.
+- **Short-read caveat.** The kernel drops lists longer than `mid_occ` (1,000). minimap2 also rescues some lists of up to 4,095 positions, depending on their context within the read, which a single DPU cannot see. So the busiest short-read DPU returns 435K positions where minimap2 kept 1.26M. The full-system model uses minimap2's real counts, which is conservative.
+
+**Full system** (2,560 DPUs; figs 9–11 now use the `sim` case). A third transfer case, **measured**, uses 11.5 GB/s DPU→CPU and 24 GB/s CPU→DPU, from UPMEM Unleashed's (arXiv 2510.15927, Fig. 11) 40-rank measurements.
+
+| Real reads | Kernel (slowest DPU) | Seeding speedup at 1 rank / measured / ideal ×40 | SMX only | SMX + PIM, measured | SMX + PIM, ideal |
+|---|---|---|---|---|---|
+| HiFi | 10.1 ms | 1.08 / **2.47** / 12.1× | 3.03× | **3.33×** | 3.52× |
+| ONT | 23.9 ms | 0.51 / **1.22** / 11.2× | 1.73× | **1.81×** | 2.23× |
+| sr | 38.0 ms | 0.11 / **0.24** / 1.37× | 1.30× | **1.09×** | 1.32× |
+
+The conclusion from section 4b stands with a simulated kernel: DPU compute is 10–38 ms against 74–568 ms of CPU time, and the DPU→CPU transfer of positions decides the outcome. With 2 B delta-coded positions at the measured bandwidth, seeding speedup reaches 5.2× for HiFi and 3.8× for ONT.
+
+**E12: tasklet sweep** (jobs 8880347–51; 1, 4, 8, 11, 16, 24 tasklets on the busiest DPU per read type; fig 13). All runs pass the output check, including 24 tasklets, so WRAM fits.
+
+| Busiest DPU | 1 tasklet | 4 | 8 | 11 | 16 | 24 | Gain 1→16 |
+|---|---|---|---|---|---|---|---|
+| HiFi (2326) | 81.3 ms | 21.0 | 12.4 | 11.9 | 11.8 | 11.7 | 6.9× |
+| ONT (2442) | 108.1 ms | 30.1 | 18.9 | 17.2 | 16.0 | 15.2 | 6.7× |
+| sr (680) | 34.9 ms | 16.4 | 15.1 | 15.1 | 15.0 | 15.0 | 2.3× |
+
+- **Tasklets hide DMA latency, as on real UPMEM.** HiFi saturates at about 11 tasklets, PrIM's pipeline-depth figure, at an IPC of about 0.6.
+- **ONT keeps gaining slightly up to 24 tasklets**, because it has more DMA waits per lookup.
+- **sr plateaus by 4 tasklets.** Its busiest DPU spends its time copying 435K positions (about 7 MB in and out of MRAM), so it is limited by the DPU's MRAM bandwidth rather than latency. More threads cannot help; only returning fewer positions would.
+- **16 tasklets, as used for the model, is within 5% of the best for all three.**
+
+Regenerate: `.venv/bin/python model/pim_model.py results/buckets_8658073 results/split_scale_8650709 results/split_scale_8651574 && .venv/bin/python figures/plot_pim_model.py && .venv/bin/python figures/plot_pim_bw.py && .venv/bin/python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51}`
+
 ## 5. What is still needed (12/1–12/18)
-1. **PIM toolchain.** sdk.upmem.com did not respond from the cluster. Options:
-   - download the UPMEM SDK on the Mac and copy it over;
-   - use uPIMulator's bundled toolchain;
-   - in either case, run it in an Apptainer container if glibc conflicts.
+1. ~~**PIM toolchain.**~~ Done (section 4c).
 2. **Decide how to partition the index** between hash buckets and reference position (see E7). Prototype both and measure load balance, replication, and host sort time.
 3. **Seed-hit statistics** for the transfer model: hits per minimizer after `mid_occ`, bytes per read in each direction, and how many index buckets each read touches.
 4. **PIM seeding kernel:**
