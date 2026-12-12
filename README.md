@@ -23,7 +23,7 @@ The project has three parts:
   | Illumina short reads | 0.24× (slower) | none helps (≤ 0.25×) | 1.30× | 1.09× |
 
 - **Compressing positions on the DPU mostly doesn't pay off** (figs 11, 14b). Positions can't shrink below about 4 B, since a minimizer's few hits are spread across the whole genome. Encoding also costs the 350 MHz, 32-bit DPU 23–142 extra cycles per position (8–11 to copy it raw), so the bottleneck moves from the bus back to the DPU.
-- **PIM changes what limits seeding** (fig 15 vs fig 3). On the CPU, seed lookup reaches only 17–20% of the DRAM roof (latency-bound). On the DPUs, ONT and short-read kernels sit on the MRAM bandwidth roof and HiFi at about 60% of the pipeline roof. With transfers included, every read type sits on the 11.5 GB/s host-link roof.
+- **PIM changes what limits seeding** (figs 15, 16 vs fig 3). On the CPU, seed lookup reaches only 17–23% of the DRAM roof even at 32 threads (latency-bound). On the DPUs, ONT and short-read kernels sit on the MRAM bandwidth roof and HiFi at about 60% of the pipeline roof. With transfers included, every read type sits on the 11.5 GB/s host-link roof.
 - **Short reads lose** because their preset keeps very repetitive minimizers. About 43 positions come back per lookup, while only the lookup itself is offloaded. Fig 11 and `figures/out/table_transfer.md` show the bandwidth each read type needs to break even.
 
 ![PIM vs CPU seeding time](figures/out/fig9_pim_breakdown.png)
@@ -48,7 +48,8 @@ The full experiment log is [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md): setup, ev
 | fig12 | Simulated vs modeled kernel time per DPU; cycle breakdown | uPIMulator (E11) |
 | fig13 | Kernel time and IPC vs tasklets per DPU | uPIMulator (E12) |
 | fig14 | (a) kernel-fit validation on 30 held-out DPUs; (b) cost of DPU-side position encodings | uPIMulator (E13, E15) |
-| fig15 | PIM roofline, to compare with fig3: (a) one DPU; (b) CPU vs 2,560 DPUs, against MRAM and host-link bytes | uPIMulator + model + E3 |
+| fig15 | Roofline of the seeding kernel on one DPU | uPIMulator (E11, E12) |
+| fig16 | CPU and PIM rooflines side by side (compare with fig3): CPU at 1 and 32 threads; 2,560 DPUs against MRAM and host-link bytes | E6, E8 + model + uPIMulator |
 
 ## Repository layout
 
@@ -77,8 +78,8 @@ python figures/plot_split_scale.py results/split_scale_8650709 results/split_sca
 python figures/plot_pim_model.py && python figures/plot_pim_bw.py                           # figs 9-11, table
 python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} \
     results/seed_sim_8881576 results/seed_sim_enc                                           # figs 12-14
-python figures/plot_pim_roofline.py results/profile_8646175 results/seed_sim_8880266 results/seed_sim_888034{7,8,9} \
-    results/seed_sim_88803{50,51} results/seed_sim_8881576                                  # fig 15
+python figures/plot_pim_roofline.py results/repeat_8646559 results/split_scale_8651574 results/seed_sim_8880266 \
+    results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576   # figs 15-16
 ```
 
 **Experiments** (x86-64 Linux with Slurm; paths and partition are set in `slurm/config.sh`):

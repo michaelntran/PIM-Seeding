@@ -309,19 +309,16 @@ Regenerate:
 .venv/bin/python model/pim_model.py results/buckets_8658073 results/split_scale_8650709 results/split_scale_8651574
 .venv/bin/python figures/plot_pim_model.py && .venv/bin/python figures/plot_pim_bw.py
 .venv/bin/python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576 results/seed_sim_enc
-.venv/bin/python figures/plot_pim_roofline.py results/profile_8646175 results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576
+.venv/bin/python figures/plot_pim_roofline.py results/repeat_8646559 results/split_scale_8651574 results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576
 ```
 
-**PIM roofline (fig 15), to compare with fig 3.** `figures/plot_pim_roofline.py`; numbers in `figures/out/pim_roofline.csv`.
-- **(a) One DPU.** Roofs: the pipeline (1 instr/cycle × 350 MHz) and MRAM bandwidth (628 MB/s, PrIM). Points: the 36 simulated DPUs at 16 tasklets, using uPIMulator's instruction and MRAM byte counters, plus the 1→24 tasklet sweep.
+**PIM rooflines (figs 15, 16), to compare with fig 3.** `figures/plot_pim_roofline.py`; numbers in `figures/out/pim_roofline.csv`.
+- **Fig 15, one DPU.** Roofs: the pipeline (1 instr/cycle × 350 MHz) and MRAM bandwidth (628 MB/s, PrIM). Points: the 36 simulated DPUs at 16 tasklets, using uPIMulator's instruction and MRAM byte counters, plus the 1→24 tasklet sweep.
   - ONT and sr DPUs sit **on the MRAM bandwidth roof** (0.09–0.6 instructions per MRAM byte). On the DPU, seeding is bandwidth-bound, not latency-bound: the tasklets hide latency, as fig 13 showed.
   - HiFi DPUs (about 1–2 instructions per byte) sit at about 60% of the pipeline roof (IPC about 0.6).
-- **(b) Whole system** (simulated reads, since CPU counters exist only for those). Hierarchical roofline: each PIM result is plotted once against MRAM bytes and once against bytes crossing the CPU–DPU bus.
-  - CPU seed lookup at 32 threads reaches about 22–24 GIPS and 38–44 GB/s of DRAM traffic, 17–20% of the STREAM roof at its intensity. It is latency-bound, as in fig 3.
-  - The 2,560-DPU kernel alone (max DPU) reaches 71–201 DPU-GIPS and 0.15–0.62 TB/s of MRAM traffic. sr and ONT are near the aggregate MRAM roof.
-  - With transfers included, all three read types land **on the 11.5 GB/s host-link roof** (10.8–11.3 GB/s achieved). The bottleneck moves from CPU DRAM latency to the DPU→CPU link.
-  - DPU and x86 instruction counts are different ISAs, so GIPS should not be compared across machines; compare each point with its own roofs.
-- The 1-thread CPU point uses the clean 1-thread run's time. The counter run's HiFi lookup time varies 4–17 s between repeats (E3 repeats), so fig 3 places HiFi seed lookup lower than its typical speed.
+- **Fig 16, CPU and PIM side by side** (simulated reads in both panels). A roofline describes one machine, and x86 and DPU instructions are different units, so CPU and PIM get separate panels rather than one shared roofline.
+  - **(a) CPU.** 1-thread points are the NUMA-pinned medians (E6), the same data as fig 3: 1.2–1.5 GIPS, 2.0–2.7 GB/s. 32-thread points come from the E8 sweep with counters: 24–26 GIPS and 38–49 GB/s of DRAM traffic, 17–23% of the 217 GB/s roof at their intensity. Seed lookup stays latency-bound at 32 threads.
+  - **(b) PIM.** The 2,560-DPU kernel alone (slowest DPU) reaches 71–201 DPU-GIPS and 0.15–0.62 TB/s of MRAM traffic. Including transfers, each result is plotted against MRAM bytes and against host-link bytes (hierarchical roofline). All three read types land **on the 11.5 GB/s host-link roof** (10.8–11.3 GB/s achieved): the bottleneck moves from CPU DRAM latency to the DPU→CPU link.
 
 ## 5. What is still needed (12/1–12/18)
 1. ~~**PIM toolchain.**~~ Done (section 4c).
