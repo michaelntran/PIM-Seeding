@@ -82,6 +82,7 @@ Status as of 2026-11-30. Raw outputs are in `results/<job>/`, figures in `figure
 | E13 | 8881576 | uPIMulator on 30 held-out random DPUs (fit validation) | 1 DPU, 16 tasklets, real |
 | E14 | 8881438 | SDK 2024.2.0 compiler cross-check (fails to build uPIMulator's runtime) | — |
 | E15 | 8881882–85 | Four DPU-side position encodings on the six original DPUs | 1 DPU, 16 tasklets, real |
+| E16 | 8882772 | CPU random-access roofs: `profiling/mlp_chase.c`, 1–32 threads × 1–32 independent pointer chains over 4 GiB | 1 thread pinned to node 0; 1–32 threads interleaved |
 | E9 | 8651574 | PAF identity on the full simulated read sets with the new timers: **identical** for all presets | 32 threads |
 
 The simulated-read part of job 8650709 failed because of a path bug in the job script (`datasr_1.fq`). Its identity check compared two empty outputs, so that file is renamed `checks_INVALID_sim_paths_broken.csv`. The simulated runs were redone in 8651574, and the check now rejects empty output.
@@ -309,16 +310,36 @@ Regenerate:
 .venv/bin/python model/pim_model.py results/buckets_8658073 results/split_scale_8650709 results/split_scale_8651574
 .venv/bin/python figures/plot_pim_model.py && .venv/bin/python figures/plot_pim_bw.py
 .venv/bin/python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576 results/seed_sim_enc
-.venv/bin/python figures/plot_pim_roofline.py results/repeat_8646559 results/split_scale_8651574 results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576
+.venv/bin/python figures/plot_pim_roofline.py --cpu results/split_scale_8650709 --mlp results/mlp_chase_8882772 results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576
 ```
 
-**PIM rooflines (figs 15, 16), to compare with fig 3.** `figures/plot_pim_roofline.py`; numbers in `figures/out/pim_roofline.csv`.
+**Rooflines (figs 15–17), to compare with fig 3.** `figures/plot_pim_roofline.py`; numbers in `figures/out/pim_roofline.csv` (figs 15–16) and `figures/out/work_roofline.csv` (fig 17). Figs 16–17 use the **real HG002 reads** and the same work on both machines: seed lookup + position gather. For sr, the CPU's gather is fused with the heap merge and stays on the host, so its CPU point is the lookup only (as in the model).
+
+- **CPU random-access roofs (E16).** `mlp_chase` walks K independent pointer chains per thread through a 4 GiB array; 64 B per access.
+
+  | | 1 chain (pure latency) | Best |
+  |---|---|---|
+  | 1 thread, pinned to node 0 | 0.65 GB/s (98 ns per access) | 12.6 GB/s (32 chains) |
+  | 32 threads, interleaved | 9.4 GB/s (217 ns average, mostly remote) | **48 GB/s** (8 chains; more chains lose) |
+
+  Random-access throughput tops out at 48 GB/s, about 22% of STREAM's 217 GB/s.
 - **Fig 15, one DPU.** Roofs: the pipeline (1 instr/cycle × 350 MHz) and MRAM bandwidth (628 MB/s, PrIM). Points: the 36 simulated DPUs at 16 tasklets, using uPIMulator's instruction and MRAM byte counters, plus the 1→24 tasklet sweep.
-  - ONT and sr DPUs sit **on the MRAM bandwidth roof** (0.09–0.6 instructions per MRAM byte). On the DPU, seeding is bandwidth-bound, not latency-bound: the tasklets hide latency, as fig 13 showed.
+  - ONT and sr DPUs sit **on the MRAM bandwidth roof** (0.09–0.6 instructions per MRAM byte). The tasklets hide latency (fig 13), so a DPU is bandwidth-bound.
   - HiFi DPUs (about 1–2 instructions per byte) sit at about 60% of the pipeline roof (IPC about 0.6).
-- **Fig 16, CPU and PIM side by side** (simulated reads in both panels). A roofline describes one machine, and x86 and DPU instructions are different units, so CPU and PIM get separate panels rather than one shared roofline.
-  - **(a) CPU.** 1-thread points are the NUMA-pinned medians (E6), the same data as fig 3: 1.2–1.5 GIPS, 2.0–2.7 GB/s. 32-thread points come from the E8 sweep with counters: 24–26 GIPS and 38–49 GB/s of DRAM traffic, 17–23% of the 217 GB/s roof at their intensity. Seed lookup stays latency-bound at 32 threads.
-  - **(b) PIM.** The 2,560-DPU kernel alone (slowest DPU) reaches 71–201 DPU-GIPS and 0.15–0.62 TB/s of MRAM traffic. Including transfers, each result is plotted against MRAM bytes and against host-link bytes (hierarchical roofline). All three read types land **on the 11.5 GB/s host-link roof** (10.8–11.3 GB/s achieved): the bottleneck moves from CPU DRAM latency to the DPU→CPU link.
+- **Fig 16, CPU and PIM instruction rooflines side by side.** Separate panels because x86 and DPU instructions are different units.
+  - **(a) CPU.** At 1 thread (pinned, E7), lookup + gather moves 1.6–2.4 GB/s: 2.5–3.6 misses in flight on average (vs the 0.65 GB/s dependent-chain roof), 13–19% of what one core can sustain with enough independent chains.
+  - At 32 threads (E8) it moves **34–42 GB/s: 70–87% of the measured 48 GB/s random-access roof**, though only 15–19% of STREAM. So the multicore CPU is close to its practical limit for random access. "20% of STREAM" overstated its headroom: more threads or software prefetching could gain at most about 1.15–1.4×.
+  - **(b) PIM.** The 2,560-DPU kernel alone (slowest DPU) reaches 26–147 DPU-GIPS, 10–28% of the aggregate roof; the gap is load imbalance across DPUs. Including transfers, every read type sits on the **11.5 GB/s host-link roof** (10.1–11.1 GB/s achieved).
+- **Fig 17, work roofline: CPU and PIM on one axis, one panel per read type.** y = seed positions delivered per second; x = positions per byte moved at each level. Bandwidth roofs convert exactly (bytes/s × positions/byte). Compute roofs are peak instruction rate ÷ measured instructions per position, so they describe this code rather than the hardware.
+
+  | | Positions | x86 / DPU instr per position | CPU, 32 thr | PIM kernel only | PIM incl. transfers | Speedup |
+  |---|---|---|---|---|---|---|
+  | sr | 374 M | 4.3 / 2.9 | 5.0 G/s | 9.2 G/s | 1.2 G/s | 0.24× |
+  | HiFi | 67 M | 90 / 26 | 0.41 G/s | 5.7 G/s | 0.98 G/s | **2.41×** |
+  | ONT | 606 M | 58 / 5.8 | 1.07 G/s | 23.8 G/s | 1.30 G/s | 1.22× |
+
+  - The speedups match the model's headline numbers.
+  - **The CPU sits just under its random-access roof, and PIM sits just under its host-link roof (88–97%).** Both lines are diagonals of the same kind, and the host link's (11.5 GB/s) is lower than the CPU's (48 GB/s). PIM wins only when it moves fewer bytes per position across its limiting link than the CPU moves through DRAM: HiFi (0.094 vs 0.011 positions per byte). Short reads lose because the CPU already reaches about 0.12 positions per DRAM byte, the same as PIM's host link, and has the higher roof.
 
 ## 5. What is still needed (12/1–12/18)
 1. ~~**PIM toolchain.**~~ Done (section 4c).

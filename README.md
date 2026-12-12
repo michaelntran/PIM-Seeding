@@ -23,7 +23,10 @@ The project has three parts:
   | Illumina short reads | 0.24× (slower) | none helps (≤ 0.25×) | 1.30× | 1.09× |
 
 - **Compressing positions on the DPU mostly doesn't pay off** (figs 11, 14b). Positions can't shrink below about 4 B, since a minimizer's few hits are spread across the whole genome. Encoding also costs the 350 MHz, 32-bit DPU 23–142 extra cycles per position (8–11 to copy it raw), so the bottleneck moves from the bus back to the DPU.
-- **PIM changes what limits seeding** (figs 15, 16 vs fig 3). On the CPU, seed lookup reaches only 17–23% of the DRAM roof even at 32 threads (latency-bound). On the DPUs, ONT and short-read kernels sit on the MRAM bandwidth roof and HiFi at about 60% of the pipeline roof. With transfers included, every read type sits on the 11.5 GB/s host-link roof.
+- **PIM changes what limits seeding** (figs 15–17 vs fig 3).
+  - On the CPU, lookup + gather is random-access bound. At 32 threads it moves 34–42 GB/s, 70–87% of the 48 GB/s random-access roof we measured (`profiling/mlp_chase.c`), though only 15–19% of STREAM.
+  - On the DPUs, ONT and short-read kernels sit on the MRAM bandwidth roof and HiFi at about 60% of the pipeline roof. With transfers included, every read type sits on the 11.5 GB/s host-link roof.
+  - Fig 17 puts both machines on one axis (seed positions per second): each sits near its own limit, and PIM wins only where it sends fewer bytes per position over its link than the CPU pulls from DRAM (HiFi).
 - **Short reads lose** because their preset keeps very repetitive minimizers. About 43 positions come back per lookup, while only the lookup itself is offloaded. Fig 11 and `figures/out/table_transfer.md` show the bandwidth each read type needs to break even.
 
 ![PIM vs CPU seeding time](figures/out/fig9_pim_breakdown.png)
@@ -49,12 +52,14 @@ The full experiment log is [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md): setup, ev
 | fig13 | Kernel time and IPC vs tasklets per DPU | uPIMulator (E12) |
 | fig14 | (a) kernel-fit validation on 30 held-out DPUs; (b) cost of DPU-side position encodings | uPIMulator (E13, E15) |
 | fig15 | Roofline of the seeding kernel on one DPU | uPIMulator (E11, E12) |
-| fig16 | CPU and PIM rooflines side by side (compare with fig3): CPU at 1 and 32 threads; 2,560 DPUs against MRAM and host-link bytes | E6, E8 + model + uPIMulator |
+| fig16 | CPU and PIM instruction rooflines side by side (compare with fig3), real reads, lookup + gather; CPU random-access roofs | E7, E8, E16 + model + uPIMulator |
+| fig17 | Work roofline: CPU and PIM on one axis (seed positions per second), one panel per read type | E8, E16 + model + uPIMulator |
 
 ## Repository layout
 
 ```
-profiling/   minimap2 v2.28 instrumentation patch (stage timers, perf_event counters, per-bucket counters), counter check
+profiling/   minimap2 v2.28 instrumentation patch (stage timers, perf_event counters, per-bucket counters), counter check,
+             mlp_chase.c (random-access roofs)
 pim/         export_dpu.c (one DPU's share of the index + its real-read queries)
              upimulator-870d916.patch (uPIMulator without Docker + the SEED seeding kernel)
 model/       pim_model.py: 2,560-DPU model (opt / pess / uPIMulator-calibrated kernel, raw or encoded positions; 3 host-transfer cases)
@@ -78,8 +83,8 @@ python figures/plot_split_scale.py results/split_scale_8650709 results/split_sca
 python figures/plot_pim_model.py && python figures/plot_pim_bw.py                           # figs 9-11, table
 python figures/plot_upim.py results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} \
     results/seed_sim_8881576 results/seed_sim_enc                                           # figs 12-14
-python figures/plot_pim_roofline.py results/repeat_8646559 results/split_scale_8651574 results/seed_sim_8880266 \
-    results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576   # figs 15-16
+python figures/plot_pim_roofline.py --cpu results/split_scale_8650709 --mlp results/mlp_chase_8882772 \
+    results/seed_sim_8880266 results/seed_sim_888034{7,8,9} results/seed_sim_88803{50,51} results/seed_sim_8881576  # figs 15-17
 ```
 
 **Experiments** (x86-64 Linux with Slurm; paths and partition are set in `slurm/config.sh`):
@@ -96,6 +101,7 @@ python figures/plot_pim_roofline.py results/repeat_8646559 results/split_scale_8
    - `11_upimulator_smoke` (PrIM VA check);
    - `12_seed_export` (per-DPU inputs);
    - `13_seed_sim` (array of single-DPU simulations; `TASKLETS=`, `CASES=` and `UPIM_SEED_MODE=` (position encoding 0–4) override the defaults).
+4. CPU random-access roofs: `14_mlp_chase` (builds and runs `profiling/mlp_chase.c`).
 
 **Toolchain note.** The UPMEM SDK download site no longer serves the SDK, so uPIMulator's own Docker build fails. uPIMulator only needs the SDK's compiler (`dpu-upmem-dpurte-clang`). We use the one in the Docker Hub image `lanhin/upmem:1.1` (SDK 2023.1.0), unpacked as an Apptainer sandbox. The patch makes uPIMulator call it through `$DPU_CC` instead of Docker.
 

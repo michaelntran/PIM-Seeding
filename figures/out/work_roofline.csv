@@ -1,0 +1,4 @@
+preset,positions_M,cpu_instr_per_pos,pim_instr_per_pos,cpu_pos_per_byte,pim_pos_per_mram_byte,pim_pos_per_host_byte,cpu_Gpos_s,pim_kernel_Gpos_s,pim_Gpos_s,speedup,cpu_roof_Gpos_s,pim_host_roof_Gpos_s
+sr,373.87,4.32,2.891,0.12,0.059,0.121,5.033,9.162,1.219,0.242,26.12,1.389
+map-hifi,66.96,90.401,25.883,0.011,0.04,0.094,0.405,5.673,0.976,2.411,2.445,1.076
+map-ont,606.293,58.149,5.765,0.032,0.054,0.117,1.068,23.777,1.3,1.218,6.9,1.344

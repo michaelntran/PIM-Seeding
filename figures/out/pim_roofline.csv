@@ -1,4 +1,4 @@
-preset,cpu_t1_ai,cpu_t1_gips,cpu_t1_dram_GBs,cpu_t32_ai,cpu_t32_gips,cpu_t32_dram_GBs,cpu_t32_pct_of_roof,pim_instr_G,pim_ai_mram,pim_ai_host,pim_kernel_gips,pim_gips,pim_kernel_mram_TBs,pim_host_GBs
-sr,0.623,1.39,2.23,0.593,24.232,40.869,18.834,1.034,0.258,0.532,71.432,5.733,0.277,10.772
-map-hifi,0.604,1.222,2.023,0.637,24.063,37.767,17.404,1.593,1.32,3.138,201.33,34.073,0.152,10.857
-map-ont,0.544,1.462,2.687,0.529,26.114,49.406,22.768,2.828,0.287,0.624,178.665,7.03,0.622,11.274
+preset,cpu_t1_ai,cpu_t1_gips,cpu_t1_dram_GBs,cpu_t32_ai,cpu_t32_gips,cpu_t32_dram_GBs,cpu_t32_pct_stream_roof,cpu_t1_pct_dep_roof,cpu_t32_pct_dep_roof,cpu_t32_pct_random_roof,pim_instr_G,pim_ai_mram,pim_ai_host,pim_kernel_gips,pim_kernel_pct_roof,pim_gips,pim_kernel_mram_TBs,pim_host_GBs
+sr,0.577,1.363,2.363,0.52,21.742,41.812,19.268,362.954,443.254,87.203,1.081,0.171,0.349,26.486,9.643,3.523,0.155,10.088
+map-hifi,1.049,1.949,1.858,1.019,36.603,35.929,16.557,285.362,380.891,74.934,1.733,1.041,2.422,146.827,16.387,25.264,0.141,10.432
+map-ont,1.924,3.086,1.604,1.849,62.084,33.577,15.473,246.385,355.95,70.027,3.495,0.31,0.674,137.075,27.517,7.494,0.442,11.122
