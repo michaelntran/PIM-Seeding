@@ -1,0 +1,667 @@
+diff --git a/golang/uPIMulator/benchmark/BS/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/BS/dpu/CMakeLists.txt
+index 089b1a6..ab1b53d 100644
+--- a/golang/uPIMulator/benchmark/BS/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/BS/dpu/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/BS/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/CMakeLists.txt b/golang/uPIMulator/benchmark/CMakeLists.txt
+index 30998a1..f7eec48 100644
+--- a/golang/uPIMulator/benchmark/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/CMakeLists.txt
+@@ -15,3 +15,4 @@ add_subdirectory(TRNS)
+ add_subdirectory(TS)
+ add_subdirectory(UNI)
+ add_subdirectory(VA)
++add_subdirectory(SEED)
+diff --git a/golang/uPIMulator/benchmark/GEMV/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/GEMV/dpu/CMakeLists.txt
+index c4d4e41..ceefcc8 100644
+--- a/golang/uPIMulator/benchmark/GEMV/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/GEMV/dpu/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ SET(BL 10)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/GEMV/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/HST-L/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/HST-L/dpu/CMakeLists.txt
+index ff6e2a6..e2a6034 100644
+--- a/golang/uPIMulator/benchmark/HST-L/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/HST-L/dpu/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ SET(BL 10)
+ SET(NR_HISTO 1)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/HST-L/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL} -DNR_HISTO=${NR_HISTO}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/HST-S/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/HST-S/dpu/CMakeLists.txt
+index 2dabb4f..8d3ddb8 100644
+--- a/golang/uPIMulator/benchmark/HST-S/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/HST-S/dpu/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ SET(BL 10)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/HST-S/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/MLP/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/MLP/dpu/CMakeLists.txt
+index c0a1c4b..31d9007 100644
+--- a/golang/uPIMulator/benchmark/MLP/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/MLP/dpu/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ SET(BL 10)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/MLP/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/RED/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/RED/dpu/CMakeLists.txt
+index 42708ce..8a81bb8 100644
+--- a/golang/uPIMulator/benchmark/RED/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/RED/dpu/CMakeLists.txt
+@@ -4,7 +4,7 @@ SET(VERSION SINGLE)
+ SET(SYNC HAND)
+ SET(PERF 0)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/RED/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL} -D${VERSION} -D${SYNC} -D${TYPE} -DPERF=${PERF}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/SCAN-RSS/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/SCAN-RSS/dpu/CMakeLists.txt
+index e21a4bb..59457b5 100644
+--- a/golang/uPIMulator/benchmark/SCAN-RSS/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/SCAN-RSS/dpu/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ SET(BL 10)
+ SET(TYPE INT64)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/SCAN-RSS/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL} -D${TYPE}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/SCAN-SSA/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/SCAN-SSA/dpu/CMakeLists.txt
+index 93264ea..f0eecd0 100644
+--- a/golang/uPIMulator/benchmark/SCAN-SSA/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/SCAN-SSA/dpu/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ SET(BL 10)
+ SET(TYPE INT64)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/SCAN-SSA/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL} -D${TYPE}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/SEED/CMakeLists.txt b/golang/uPIMulator/benchmark/SEED/CMakeLists.txt
+new file mode 100644
+index 0000000..790b74b
+--- /dev/null
++++ b/golang/uPIMulator/benchmark/SEED/CMakeLists.txt
+@@ -0,0 +1 @@
++add_subdirectory(dpu)
+diff --git a/golang/uPIMulator/benchmark/SEED/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/SEED/dpu/CMakeLists.txt
+new file mode 100644
+index 0000000..1521c5e
+--- /dev/null
++++ b/golang/uPIMulator/benchmark/SEED/dpu/CMakeLists.txt
+@@ -0,0 +1,6 @@
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
++set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/SEED/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS}")
++
++file(GLOB_RECURSE SRCS *.c)
++
++add_executable(SEED_device ${SRCS})
+diff --git a/golang/uPIMulator/benchmark/SEED/dpu/task.c b/golang/uPIMulator/benchmark/SEED/dpu/task.c
+new file mode 100644
+index 0000000..c1c3de9
+--- /dev/null
++++ b/golang/uPIMulator/benchmark/SEED/dpu/task.c
+@@ -0,0 +1,96 @@
++/*
++ * CMSC818J: minimap2 seed lookup + position gather on a DPU. See ../support/common.h for the layout.
++ * Each tasklet: DMA a block of query minimizers, probe the hash table in MRAM (one 16 B DMA per probe),
++ * apply the occurrence cutoff, then DMA the position list straight into its WRAM output buffer and
++ * stream the buffer back to its MRAM output slab.
++ */
++#include <stdint.h>
++#include <defs.h>
++#include <mram.h>
++#include <alloc.h>
++#include <barrier.h>
++#include "common.h"
++
++__host dpu_arguments_t DPU_INPUT_ARGUMENTS;
++__host uint32_t DPU_OUT_OFFSETS[NR_TASKLETS];
++__host dpu_results_t DPU_RESULTS[NR_TASKLETS];
++
++BARRIER_INIT(my_barrier, NR_TASKLETS);
++
++#define EMPTY_KEY 0xFFFFFFFFFFFFFFFFULL
++
++int main(void) {
++    unsigned int t = me();
++    if (t == 0) mem_reset();
++    barrier_wait(&my_barrier);
++
++    uint32_t base = (uint32_t)DPU_MRAM_HEAP_POINTER;
++    uint32_t n_queries = DPU_INPUT_ARGUMENTS.n_queries;
++    uint32_t mask = DPU_INPUT_ARGUMENTS.tbl_mask;
++    uint32_t shift = DPU_INPUT_ARGUMENTS.shift;
++    uint32_t max_occ = DPU_INPUT_ARGUMENTS.max_occ;
++    uint32_t tbl = base + DPU_INPUT_ARGUMENTS.tbl_off;
++    uint32_t pos = base + DPU_INPUT_ARGUMENTS.pos_off;
++    uint32_t qry = base + DPU_INPUT_ARGUMENTS.qry_off;
++    uint32_t out = base + DPU_OUT_OFFSETS[t], out_start = out;
++
++    uint64_t *qb = (uint64_t *)mem_alloc(QBLK * 8);
++    uint64_t *ob = (uint64_t *)mem_alloc(OBUF);
++    uint64_t *ent = (uint64_t *)mem_alloc(16);
++    uint32_t of = 0;  // bytes filled in ob
++    uint32_t lookups = 0, found = 0, kept = 0;
++    uint64_t hits = 0;
++
++    for (uint32_t q0 = t * QBLK; q0 < n_queries; q0 += NR_TASKLETS * QBLK) {
++        uint32_t nb = n_queries - q0 < QBLK ? n_queries - q0 : QBLK;
++        mram_read((__mram_ptr void const *)(qry + q0 * 8), qb, nb * 8);
++        for (uint32_t j = 0; j < nb; j++) {
++            uint64_t x = qb[j];
++            uint32_t h = ((uint32_t)(x >> 14) * 0x9E3779B1u) >> shift;  // Fibonacci hashing: minimizer high bits are skewed low
++            uint32_t cnt = 0, single = 0;
++            uint64_t val = 0;
++            lookups++;
++            for (;;) {  // linear probing; table load factor < 0.75 guarantees an empty slot
++                mram_read((__mram_ptr void const *)(tbl + h * 16), ent, 16);
++                if (ent[0] == EMPTY_KEY) break;
++                if ((ent[0] >> 1) == x) {
++                    val = ent[1];
++                    single = (uint32_t)(ent[0] & 1);
++                    cnt = single ? 1 : (uint32_t)val;
++                    break;
++                }
++                h = (h + 1) & mask;
++            }
++            if (cnt) found++;
++            if (cnt > max_occ) cnt = 0;
++            if (cnt) kept++;
++            hits += cnt;
++
++            if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, of); out += of; of = 0; }
++            ob[of >> 3] = ((uint64_t)cnt << 32) | (q0 + j);
++            of += 8;
++            if (cnt == 0) continue;
++            if (single) {
++                if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, of); out += of; of = 0; }
++                ob[of >> 3] = val;
++                of += 8;
++            } else {  // gather the position list from MRAM directly into the output buffer
++                uint32_t src = pos + (uint32_t)(val >> 32) * 8, left = cnt * 8;
++                while (left) {
++                    if (of == OBUF) { mram_write(ob, (__mram_ptr void *)out, of); out += of; of = 0; }
++                    uint32_t chunk = OBUF - of < left ? OBUF - of : left;
++                    mram_read((__mram_ptr void const *)src, (uint8_t *)ob + of, chunk);
++                    of += chunk; src += chunk; left -= chunk;
++                }
++            }
++        }
++    }
++    if (of) { mram_write(ob, (__mram_ptr void *)out, of); out += of; }
++
++    DPU_RESULTS[t].lookups = lookups;
++    DPU_RESULTS[t].found = found;
++    DPU_RESULTS[t].kept = kept;
++    DPU_RESULTS[t].out_bytes = out - out_start;
++    DPU_RESULTS[t].hits = hits;
++    return 0;
++}
+diff --git a/golang/uPIMulator/benchmark/SEED/support/common.h b/golang/uPIMulator/benchmark/SEED/support/common.h
+new file mode 100644
+index 0000000..0202235
+--- /dev/null
++++ b/golang/uPIMulator/benchmark/SEED/support/common.h
+@@ -0,0 +1,36 @@
++#ifndef _SEED_COMMON_H_
++#define _SEED_COMMON_H_
++// CMSC818J: minimap2 seed lookup + position gather on one DPU (bucket-partitioned index).
++// MRAM heap layout (byte offsets from DPU_MRAM_HEAP_POINTER, all 8-byte aligned):
++//   [tbl_off] hash table: (tbl_mask+1) slots x {u64 key, u64 val}, linear probing, empty key = ~0
++//             key = (minimizer << 1) | singleton ; slot = ((u32)(minimizer >> 14) * 0x9E3779B1) >> shift
++//             val = position if singleton, else (offset << 32) | count into the positions array
++//   [pos_off] positions array, u64 each (minimap2 format: ref_id << 32 | pos << 1 | strand)
++//   [qry_off] queries: n_queries x u64 minimizer (minimap2 mm128_t.x >> 8)
++//   [out_off] output, one contiguous slab per tasklet at DPU_OUT_OFFSETS[t] (host-computed):
++//             per query: u64 header = (kept_count << 32) | query_index, then kept_count x u64 positions
++// Work split: query blocks of QBLK, block i -> tasklet i % NR_TASKLETS (static, host can size slabs).
++
++#define QBLK 32      // queries per DMA (256 B)
++#define OBUF 1024    // WRAM output buffer per tasklet (bytes), flushed with mram_write
++
++typedef struct {
++    uint32_t n_queries;
++    uint32_t tbl_mask;
++    uint32_t max_occ;   // occurrence cutoff (minimap2 mid_occ): longer lists are dropped
++    uint32_t tbl_off;
++    uint32_t pos_off;
++    uint32_t qry_off;
++    uint32_t kernel;
++    uint32_t shift;     // 32 - log2(table slots)
++} dpu_arguments_t;
++
++typedef struct {
++    uint32_t lookups;   // queries processed
++    uint32_t found;     // present in the index
++    uint32_t kept;      // found and count <= max_occ
++    uint32_t out_bytes; // bytes written to this tasklet's output slab
++    uint64_t hits;      // positions returned
++} dpu_results_t;
++
++#endif
+diff --git a/golang/uPIMulator/benchmark/SEL/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/SEL/dpu/CMakeLists.txt
+index 51e1407..e90b4b1 100644
+--- a/golang/uPIMulator/benchmark/SEL/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/SEL/dpu/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ SET(BL 10)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/SEL/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/TRNS/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/TRNS/dpu/CMakeLists.txt
+index b055488..975c7a1 100644
+--- a/golang/uPIMulator/benchmark/TRNS/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/TRNS/dpu/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/TRNS/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/TS/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/TS/dpu/CMakeLists.txt
+index ef2a0d5..910abc0 100644
+--- a/golang/uPIMulator/benchmark/TS/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/TS/dpu/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ SET(BL 10)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/TS/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/UNI/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/UNI/dpu/CMakeLists.txt
+index 2c51744..d7fda05 100644
+--- a/golang/uPIMulator/benchmark/UNI/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/UNI/dpu/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ SET(BL 10)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/UNI/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/VA/dpu/CMakeLists.txt b/golang/uPIMulator/benchmark/VA/dpu/CMakeLists.txt
+index 9f92878..561740c 100644
+--- a/golang/uPIMulator/benchmark/VA/dpu/CMakeLists.txt
++++ b/golang/uPIMulator/benchmark/VA/dpu/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ SET(BL 10)
+ SET(TYPE INT32)
+ 
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-w -I/root/uPIMulator/benchmark/VA/support -O2 -S -DNR_TASKLETS=${NR_TASKLETS} -DBL=${BL} -D${TYPE}")
+ 
+ file(GLOB_RECURSE SRCS *.c)
+diff --git a/golang/uPIMulator/benchmark/build.py b/golang/uPIMulator/benchmark/build.py
+index 1a78d68..38adf7b 100644
+--- a/golang/uPIMulator/benchmark/build.py
++++ b/golang/uPIMulator/benchmark/build.py
+@@ -29,6 +29,7 @@ if __name__ == "__main__":
+             benchmark_dir_path,
+             "-B",
+             build_dir_path,
++            "-D", "CMAKE_C_COMPILER_WORKS=1",  # CMSC818J: compiler only emits assembly (-S)
+             "-G",
+             "Ninja",
+         ]
+diff --git a/golang/uPIMulator/sdk/build.py b/golang/uPIMulator/sdk/build.py
+index b389aca..9ac8197 100644
+--- a/golang/uPIMulator/sdk/build.py
++++ b/golang/uPIMulator/sdk/build.py
+@@ -26,6 +26,7 @@ if __name__ == "__main__":
+             sdk_dir_path,
+             "-B",
+             build_dir_path,
++            "-D", "CMAKE_C_COMPILER_WORKS=1",  # CMSC818J: compiler only emits assembly (-S)
+             "-G",
+             "Ninja",
+         ]
+diff --git a/golang/uPIMulator/sdk/misc/CMakeLists.txt b/golang/uPIMulator/sdk/misc/CMakeLists.txt
+index 7a41b99..bc0a2e2 100644
+--- a/golang/uPIMulator/sdk/misc/CMakeLists.txt
++++ b/golang/uPIMulator/sdk/misc/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-O3 -S -DNR_TASKLETS=${NR_TASKLETS}")
+ 
+ include_directories("/root/uPIMulator/sdk/misc")
+diff --git a/golang/uPIMulator/sdk/stdlib/CMakeLists.txt b/golang/uPIMulator/sdk/stdlib/CMakeLists.txt
+index 6135cf1..7f9f88e 100644
+--- a/golang/uPIMulator/sdk/stdlib/CMakeLists.txt
++++ b/golang/uPIMulator/sdk/stdlib/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-O3 -S -DNR_TASKLETS=${NR_TASKLETS}")
+ 
+ include_directories("/root/uPIMulator/sdk/misc")
+diff --git a/golang/uPIMulator/sdk/syslib/CMakeLists.txt b/golang/uPIMulator/sdk/syslib/CMakeLists.txt
+index c6d3ef5..87f4f69 100644
+--- a/golang/uPIMulator/sdk/syslib/CMakeLists.txt
++++ b/golang/uPIMulator/sdk/syslib/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-set(CMAKE_C_COMPILER "/root/upmem-2023.2.0-Linux-x86_64/bin/dpu-upmem-dpurte-clang")
++set(CMAKE_C_COMPILER "$ENV{DPU_CC}")
+ set(CMAKE_C_FLAGS "-O3 -S -DNR_TASKLETS=${NR_TASKLETS}")
+ 
+ include_directories("/root/uPIMulator/sdk/misc")
+diff --git a/golang/uPIMulator/src/assembler/assembler.go b/golang/uPIMulator/src/assembler/assembler.go
+index 0b26695..b0363b3 100644
+--- a/golang/uPIMulator/src/assembler/assembler.go
++++ b/golang/uPIMulator/src/assembler/assembler.go
+@@ -50,6 +50,7 @@ func (this *Assembler) Init(command_line_parser *misc.CommandLineParser) {
+ 	this.assemblables["TS"] = new(prim.Ts)
+ 	this.assemblables["UNI"] = new(prim.Uni)
+ 	this.assemblables["VA"] = new(prim.Va)
++	this.assemblables["SEED"] = new(prim.Seed) // CMSC818J
+ 
+ 	if assemblable, found := this.assemblables[this.benchmark]; found {
+ 		assemblable.Init(command_line_parser)
+diff --git a/golang/uPIMulator/src/assembler/prim/seed.go b/golang/uPIMulator/src/assembler/prim/seed.go
+new file mode 100644
+index 0000000..4db501a
+--- /dev/null
++++ b/golang/uPIMulator/src/assembler/prim/seed.go
+@@ -0,0 +1,205 @@
++package prim
++
++// CMSC818J: minimap2 seed lookup + position gather on one DPU (benchmark/SEED).
++// Inputs come from pim/export_dpu (one DPU's share of the bucket-partitioned GRCh38 index and the
++// real-read minimizers routed to it), read from the directory in $UPIM_SEED_DIR:
++//   meta.txt  "n_queries n_slots n_pos max_occ"
++//   table.bin n_slots x {u64 key, u64 val}   (key = minimizer<<1 | singleton, empty = ~0)
++//   pos.bin   n_pos x u64
++//   qry.bin   n_queries x u64 minimizer
++// The expected output computed here (same algorithm as dpu/task.c) is checked byte-for-byte by the
++// simulator against what the simulated DPU writes.
++
++import (
++	"encoding/binary"
++	"errors"
++	"fmt"
++	"math/bits"
++	"os"
++	"path/filepath"
++	"uPIMulator/src/abi/encoding"
++	"uPIMulator/src/misc"
++)
++
++const seedQblk = 32
++const seedEmpty = ^uint64(0)
++
++type Seed struct {
++	num_dpus     int
++	num_tasklets int
++
++	n_queries uint32
++	tbl_mask  uint32
++	shift     uint32
++	max_occ   uint32
++	tbl_off   uint32
++	pos_off   uint32
++	qry_off   uint32
++	out_off   uint32
++
++	mram     []byte
++	out      [][]byte // expected output per tasklet
++	res      [][5]uint64
++	out_offs []uint32
++}
++
++func seedRead(dir, name string) []byte {
++	b, err := os.ReadFile(filepath.Join(dir, name))
++	if err != nil {
++		panic(err)
++	}
++	return b
++}
++
++func le64(b []byte, i int) uint64 { return binary.LittleEndian.Uint64(b[8*i:]) }
++
++func (this *Seed) Init(command_line_parser *misc.CommandLineParser) {
++	num_channels := int(command_line_parser.IntParameter("num_channels"))
++	num_ranks_per_channel := int(command_line_parser.IntParameter("num_ranks_per_channel"))
++	num_dpus_per_rank := int(command_line_parser.IntParameter("num_dpus_per_rank"))
++	this.num_dpus = num_channels * num_ranks_per_channel * num_dpus_per_rank
++	this.num_tasklets = int(command_line_parser.IntParameter("num_tasklets"))
++	if this.num_dpus != 1 {
++		panic(errors.New("SEED simulates one DPU at a time (its exported share of the index)"))
++	}
++
++	dir := os.Getenv("UPIM_SEED_DIR")
++	if dir == "" {
++		panic(errors.New("UPIM_SEED_DIR is not set"))
++	}
++	var n_slots, n_pos uint32
++	meta := seedRead(dir, "meta.txt")
++	if _, err := fmt.Sscan(string(meta), &this.n_queries, &n_slots, &n_pos, &this.max_occ); err != nil {
++		panic(err)
++	}
++	tbl, pos, qry := seedRead(dir, "table.bin"), seedRead(dir, "pos.bin"), seedRead(dir, "qry.bin")
++	if uint32(len(tbl)) != n_slots*16 || uint32(len(pos)) != n_pos*8 || uint32(len(qry)) != this.n_queries*8 {
++		panic(errors.New("SEED input sizes do not match meta.txt"))
++	}
++	this.tbl_mask = n_slots - 1
++	this.shift = 32 - uint32(bits.TrailingZeros32(n_slots))
++	this.tbl_off = 0
++	this.pos_off = uint32(len(tbl))
++	this.qry_off = this.pos_off + uint32(len(pos))
++	this.out_off = this.qry_off + uint32(len(qry))
++	this.mram = append(append(append([]byte{}, tbl...), pos...), qry...)
++
++	// reference execution
++	T := this.num_tasklets
++	this.out = make([][]byte, T)
++	this.res = make([][5]uint64, T)
++	put := func(t int, v uint64) {
++		this.out[t] = binary.LittleEndian.AppendUint64(this.out[t], v)
++	}
++	for t := 0; t < T; t++ {
++		for q0 := uint32(t * seedQblk); q0 < this.n_queries; q0 += uint32(T * seedQblk) {
++			nb := this.n_queries - q0
++			if nb > seedQblk {
++				nb = seedQblk
++			}
++			for j := uint32(0); j < nb; j++ {
++				x := le64(qry, int(q0+j))
++				h := (uint32(x>>14) * 0x9E3779B1) >> this.shift
++				var cnt uint32
++				var val uint64
++				single := false
++				this.res[t][0]++
++				for {
++					key := le64(tbl, int(2*h))
++					if key == seedEmpty {
++						break
++					}
++					if key>>1 == x {
++						val = le64(tbl, int(2*h+1))
++						single = key&1 == 1
++						if single {
++							cnt = 1
++						} else {
++							cnt = uint32(val)
++						}
++						break
++					}
++					h = (h + 1) & this.tbl_mask
++				}
++				if cnt > 0 {
++					this.res[t][1]++
++				}
++				if cnt > this.max_occ {
++					cnt = 0
++				}
++				if cnt > 0 {
++					this.res[t][2]++
++				}
++				this.res[t][4] += uint64(cnt)
++				put(t, uint64(cnt)<<32|uint64(q0+j))
++				if cnt == 0 {
++					continue
++				}
++				if single {
++					put(t, val)
++				} else {
++					off := int(val >> 32)
++					for k := 0; k < int(cnt); k++ {
++						put(t, le64(pos, off+k))
++					}
++				}
++			}
++		}
++		this.res[t][3] = uint64(len(this.out[t]))
++	}
++	this.out_offs = make([]uint32, T)
++	o := this.out_off
++	for t := 0; t < T; t++ {
++		this.out_offs[t] = o
++		o += uint32(len(this.out[t]))
++	}
++	if uint64(o) > 60<<20 {
++		panic(errors.New("SEED MRAM image + output exceeds 60 MB"))
++	}
++}
++
++func seedStream(b []byte) *encoding.ByteStream {
++	s := new(encoding.ByteStream)
++	s.Init()
++	for _, v := range b {
++		s.Append(v)
++	}
++	return s
++}
++
++func (this *Seed) InputDpuHost(execution int, dpu_id int) map[string]*encoding.ByteStream {
++	var a []byte
++	for _, v := range []uint32{this.n_queries, this.tbl_mask, this.max_occ, this.tbl_off, this.pos_off, this.qry_off, 0, this.shift} {
++		a = binary.LittleEndian.AppendUint32(a, v)
++	}
++	var o []byte
++	for _, v := range this.out_offs {
++		o = binary.LittleEndian.AppendUint32(o, v)
++	}
++	return map[string]*encoding.ByteStream{"DPU_INPUT_ARGUMENTS": seedStream(a), "DPU_OUT_OFFSETS": seedStream(o)}
++}
++
++func (this *Seed) OutputDpuHost(execution int, dpu_id int) map[string]*encoding.ByteStream {
++	var r []byte
++	for _, x := range this.res {
++		for i := 0; i < 4; i++ {
++			r = binary.LittleEndian.AppendUint32(r, uint32(x[i]))
++		}
++		r = binary.LittleEndian.AppendUint64(r, x[4])
++	}
++	return map[string]*encoding.ByteStream{"DPU_RESULTS": seedStream(r)}
++}
++
++func (this *Seed) InputDpuMramHeapPointerName(execution int, dpu_id int) (int64, *encoding.ByteStream) {
++	return 0, seedStream(this.mram)
++}
++
++func (this *Seed) OutputDpuMramHeapPointerName(execution int, dpu_id int) (int64, *encoding.ByteStream) {
++	var all []byte
++	for _, b := range this.out {
++		all = append(all, b...)
++	}
++	return int64(this.out_off), seedStream(all)
++}
++
++func (this *Seed) NumExecutions() int { return 1 }
+diff --git a/golang/uPIMulator/src/compiler/compiler.go b/golang/uPIMulator/src/compiler/compiler.go
+index f14b65a..e774ecb 100644
+--- a/golang/uPIMulator/src/compiler/compiler.go
++++ b/golang/uPIMulator/src/compiler/compiler.go
+@@ -1,6 +1,7 @@
+ package compiler
+ 
+ import (
++	"os"
+ 	"os/exec"
+ 	"path/filepath"
+ 	"strconv"
+@@ -33,7 +34,25 @@ func (this *Compiler) Init(command_line_parser *misc.CommandLineParser) {
+ 	this.Build()
+ }
+ 
++// noDocker: CMSC818J patch. The upstream Docker image downloads the UPMEM SDK from
++// sdk-releases.upmem.com, which no longer serves it. With UPIM_NO_DOCKER=1 we run the
++// benchmark/sdk build scripts on the host; CMake calls $DPU_CC, a wrapper that runs
++// dpu-upmem-dpurte-clang inside an apptainer image with <root> bound at /root/uPIMulator.
++func noDocker() bool { return os.Getenv("UPIM_NO_DOCKER") == "1" }
++
++func (this *Compiler) runHost(script string, args ...string) {
++	command := exec.Command("python3", append([]string{filepath.Join(this.root_dirpath, script)}, args...)...)
++	command.Stdout = os.Stdout
++	command.Stderr = os.Stderr
++	if err := command.Run(); err != nil {
++		panic(err)
++	}
++}
++
+ func (this *Compiler) Build() {
++	if noDocker() {
++		return
++	}
+ 	docker_dirpath := filepath.Join(this.root_dirpath, "docker")
+ 
+ 	command := exec.Command("docker", "build", "-t", "bongjoonhyun/upimulator", docker_dirpath)
+@@ -51,6 +70,11 @@ func (this *Compiler) Compile() {
+ }
+ 
+ func (this *Compiler) CompileBenchmark() {
++	if noDocker() {
++		this.runHost("benchmark/build.py", "--num_dpus", strconv.Itoa(this.num_dpus),
++			"--num_tasklets", strconv.Itoa(this.num_tasklets))
++		return
++	}
+ 	command := exec.Command(
+ 		"docker",
+ 		"run",
+@@ -75,6 +99,10 @@ func (this *Compiler) CompileBenchmark() {
+ }
+ 
+ func (this *Compiler) CompileSdk() {
++	if noDocker() {
++		this.runHost("sdk/build.py", "--num_tasklets", strconv.Itoa(this.num_tasklets))
++		return
++	}
+ 	command := exec.Command(
+ 		"docker",
+ 		"run",
